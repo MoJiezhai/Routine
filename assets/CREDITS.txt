@@ -1,0 +1,1 @@
+Anger U+1F621 by OpenMoji contributors, OpenMoji 15.1.0. https://openmoji.org/ | https://www.npmjs.com/package/openmoji/v/15.1.0 | Rendered from color SVG as PNG. CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/ (LICENSE.txt).
