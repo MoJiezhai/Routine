@@ -10,15 +10,28 @@ def test_EM01_EM02_EM03(tmp_path, monkeypatch):
     a = App()
     a.start("endless", 42)
     w = a.w
-    assert a.emoji.get_size() == (256, 256)
+    assert a.theme["flow"] != a.theme["projection"]
     e = w.spawn(0)
     e.pos = (1, 0)
     a.frame(0)
     p = tuple(map(round, a.xy(e.pos)))
-    assert a.screen.get_at(p).r > 140
+    from routine.rendering.tide import radius
+
+    r = radius(a.scale, True)
+
+    def ring():
+        return sum(
+            a.screen.get_at((p[0] + x, p[1] + y)).r > 170
+            for x in range(-r - 5, r + 6)
+            for y in range(-r - 5, r + 6)
+            if x * x + y * y > r * r
+        )
+
+    before_face = ring()
+    assert a.screen.get_at(p).r > 100
     e.until = 10
     a.frame(0)
-    assert a.screen.get_at((p[0] + 18, p[1])).r > 170
+    assert ring() > before_face
     before = digest(w)
     a.mouse = (326, 315)
     point = a.worldpos(a.mouse)
@@ -31,11 +44,12 @@ def test_EM01_EM02_EM03(tmp_path, monkeypatch):
         a.frame(0)
         a.debug = True
     assert digest(w) == before
-    a.emoji = None
+    a.action("self")
+    a.action("precise")
     a.frame(0)
     a.s.close()
     from routine.view import font, glyph
+
     glyph.cache_clear()
     font.cache_clear()
     pg.quit()
-

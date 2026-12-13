@@ -7,7 +7,10 @@ from .world import World
 
 def canonical(x):
     if is_dataclass(x):
-        return canonical(asdict(x))
+        data = asdict(x)
+        if data.get("kind") == "broken":
+            data.pop("duration", None)  # display only
+        return canonical(data)
     if isinstance(x, dict):
         return {str(k): canonical(v) for k, v in sorted(x.items())}
     if isinstance(x, set):
@@ -20,7 +23,9 @@ def canonical(x):
 
 
 def digest(w):
-    state = {k: v for k, v in vars(w).items() if k not in ("events", "rng", "c")}
+    state = {
+        k: v for k, v in vars(w).items() if k not in ("stream", "events", "rng", "c")
+    }
     state["random"] = {k: r.getstate() for k, r in w.rng.items()}
     return hashlib.sha256(
         json.dumps(canonical(state), sort_keys=True).encode()
@@ -57,7 +62,9 @@ class Session:
                     p.unlink()
                 except OSError:
                     pass
-            self.write("start", w.seed, w.mode, fingerprint(w.c))
+            self.write(
+                "start", w.seed, w.mode, fingerprint(w.c), w.c.self_state.version
+            )
 
     def write(self, *args):
         if self.file:
@@ -72,6 +79,8 @@ class Session:
 
     def command(self, *args):
         result = self.w.command(*args)
+        if result != "OK":
+            self.w.stream.emit("reject", self.w.time, reason=result)
         self.write("edit", self.w.tick, self.paused, args, result)
         return result
 
@@ -99,7 +108,9 @@ def replay(path, cfg):
     if path.stat().st_size > 16000000:
         raise ValueError("log too large")
     with path.open(encoding="utf8") as f:
-        name, seed, mode, key = json.loads(next(f))
+        name, seed, mode, key, *version = json.loads(next(f))
+        if version != [cfg.self_state.version]:
+            raise ValueError("Use the matching rules version for this replay")
         if name != "start" or key != fingerprint(cfg):
             raise ValueError("incompatible configuration")
         w = World(seed, mode, cfg)
@@ -107,6 +118,8 @@ def replay(path, cfg):
             kind, t, *args = json.loads(line)
             if type(t) != int or not w.tick <= t <= 5000000:
                 raise ValueError(t)
+            if kind in ("media", "intent"):
+                continue
             while w.tick < t and w.ended is None:
                 w.step()
             if kind == "edit":

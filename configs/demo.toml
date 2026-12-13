@@ -2,6 +2,14 @@
 dt = 0.1
 render_fps = 60
 max_steps_per_frame = 8
+[self_state]
+version = 2
+vit = 80.0
+mood = 75.0
+strength = 80.0
+load = 4.0
+allow_cross = 1
+passive = 0.5
 [world]
 initial_energy = 110.0
 initial_san = 16.0

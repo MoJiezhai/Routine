@@ -39,13 +39,16 @@ def validate(data):
                     if n < 0 or (
                         n == 0
                         and k
-                        not in "initial_injury initial_energy initial_san placement_gap cost a b min_eff max_eff probability_per_second cooldown damage_growth hp_growth speed_growth tide_cap amplitude_min amplitude_max padding_min padding_max".split()
+                        not in "vit mood strength allow_cross passive initial_injury initial_energy initial_san placement_gap cost a b min_eff max_eff probability_per_second cooldown damage_growth hp_growth speed_growth tide_cap amplitude_min amplitude_max padding_min padding_max".split()
                     ):
                         raise ValueError(p + k)
             args.append(n)
         return namedtuple("Config", schema.keys())(*args)
 
     c = freeze(data, DEFAULT)
+    s = c.self_state
+    if s.version != 2 or s.allow_cross > 1 or max(s.vit, s.strength, s.mood) > 100:
+        raise ValueError("self_state")
     for k, a in c.action._asdict().items():
         if not (
             a.max_m > a.min_m > a.a >= 0

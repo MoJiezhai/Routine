@@ -1,0 +1,8 @@
+version = 2
+phrase_bars = 4
+rise_s = 0.5
+fall_s = 3.0
+bpm = 72
+ppq = 480
+motif = [62,69,64,65]
+density = 24

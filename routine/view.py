@@ -1,51 +1,44 @@
 import pygame as pg
-from math import sin, cos, tau, dist
+from math import sin, cos, tau, dist, ceil
 from functools import lru_cache
-from .config import ROOT
+from .rendering import theme, shapes, PALETTE
+from .rendering.scene import capture
+from .rendering import tide
 from .world import KINDS, ordered
 
 V = pg.Vector2
 R = pg.Rect
 D = pg.draw
-INK = "#172F34"
-MUTED = "#516F70"
-PAPER = "#F6F6EF"
-WHITE = "#FFFEFA"
-MINT = "#B7E8CE"
-TEAL = "#126D5E"
-RED = "#C64433"
-PURPLE = "#8254AE"
-HAIR = "#D5DED6"
+INK, MUTED, PAPER, WHITE, MINT, TEAL, RED, PURPLE, HAIR = [
+    PALETTE[k]
+    for k in (
+        "ink",
+        "muted",
+        "background",
+        "panel",
+        "major",
+        "accent",
+        "danger",
+        "projection",
+        "grid",
+    )
+]
 LABEL = dict(
     zip(
         KINDS + ("daily", "broken", "anger"),
         ["进食", "睡眠", "锻炼", "计划", "想象", "日常", "残骸", "愤怒"],
     )
 )
-COLOR = dict(
-    zip(
-        LABEL,
-        [
-            "#FFCA7D",
-            "#AACDF7",
-            "#FF9782",
-            "#CDB4F6",
-            "#DAEEDF",
-            MINT,
-            "#CCD2D1",
-            "#F57150",
-        ],
-    )
-)
+COLOR = {k: PALETTE[k] for k in LABEL}
 DESC = ["生产能量", "扩大理智圈", "自动攻击", "投射动力", "可转日常"]
 LESSONS = [
-    ("接入进食", "放置「进食」，从日常拖到它。", "运行时间，观察能量增加。"),
+    ("接入进食", "点空格子放进食，从日常拖到它。", "运行时间，观察能量增加。"),
     ("扩张与防守", "再放睡眠和锻炼，依次拖动", "进食 → 睡眠 → 锻炼。"),
     ("调整顺序", "选锻炼，按 X 断开。日常拖到", "锻炼，再点锻炼查看输入输出。"),
-    ("投射动力", "放想象和计划。日常拖到计划，", "按 P 从计划拖到想象，等投射。"),
+    ("投射动力", "想象占理智。日常拖到计划，", "按 P 从计划拖到想象，等投射。"),
     ("形成新日常", "用连线工具点两次想象自连。", "若有行为，从末塔拖回想象。"),
     ("观察破缺", "可拆一座已接入的行为塔。", "等残骸消失，观察伤害增长。"),
-    ("练习完成", "已掌握日常循环和防守。", "可进入全新的无尽生存。"),
+    ("练习完成", "愤怒无目标时会直接侵蚀。", "可进入全新的无尽生存。"),
 ]
 
 
@@ -65,6 +58,22 @@ def font(size, bold):
 @lru_cache(700)
 def glyph(s, size, col, bold):
     return font(size, bold).render(s, True, col)
+
+
+@lru_cache(40)
+def rage_badge(r):
+    d = 2 * r + 36
+    mid = V(d // 2, d // 2)
+    img = pg.Surface((d, d), pg.SRCALPHA)
+    icon = shapes.sprite("anger", r, COLOR["anger"])
+    img.blit(icon, icon.get_rect(center=mid))
+    D.circle(img, RED, mid, r + 2, 3)
+    for i in range(5):
+        u = V(1, 0).rotate(i * 72 + 19)
+        D.line(img, RED, mid + u * (r + 2), mid + u * (r + 6), 2)
+    mark = glyph("!", 18, RED, True)
+    img.blit(mark, mark.get_rect(midleft=mid + (r, -r)))
+    return img
 
 
 class View:
@@ -98,113 +107,79 @@ class View:
                 max(2, int(r * 0.15)),
             )
 
-    def icon(self, k, p, r):
-        x, y = p
-        r = max(5, int(r))
-        c = COLOR[k]
-        width = max(1, round(r * 0.1))
+    def icon(self, k, p, r, active=False, shot=None):
+        t = self.draw_time if self.s and not self.low else 0
+        shapes.draw(self.screen, k, p, r, COLOR.get(k, MUTED), t, active, shot)
 
-        def pts(seq):
-            return [(x + a * r, y + b * r) for a, b in seq]
+    def edge(self, p, q, r, s, m):
+        # Menu illustration
+        v = (V(q) - p).normalize()
+        D.line(self.screen, self.theme["flow"], p + v * r, q - v * s, 4)
 
-        def line(q):
-            D.lines(self.screen, INK, False, pts(q), width)
+    def board(self, scene=None):
+        w = scene if scene is not None else capture(self.w)
+        self.draw_time = (
+            w.time if scene is not None else getattr(self, "visual_time", w.time)
+        )
+        old_clip = self.screen.get_clip()
+        self.screen.set_clip(self.area)
+        try:
+            self.base_layers(w)
+            self.entities(w)
+            self.feedback(w)
+            self.preview(w)
+            if (
+                not self.tool
+                and not self.source
+                and not self.modal
+                and self.area.collidepoint(self.mouse)
+            ):
+                self.flow_tip(w)
+        finally:
+            self.screen.set_clip(old_clip)
 
-        if k == "imagination":
-            q = pts([(0, -1), (1, 0), (0, 1), (-1, 0)])
-            D.polygon(self.screen, c, q)
-            D.polygon(self.screen, INK, q, width)
-            D.circle(self.screen, INK, p, max(2, r // 6))
-            return
-        if k == "plan":
-            rect = R(0, 0, 1.85 * r, 1.85 * r)
-            rect.center = p
-            self.box(rect, c, r // 4, INK)
-            line([(-0.38, 0.38), (0.35, -0.35), (-0.26, -0.35)])
-            line([(0.35, -0.35), (0.35, 0.26)])
-            return
-        D.circle(self.screen, c, p, r)
-        D.circle(self.screen, INK, p, r, width)
-        if k == "daily":
-            D.circle(self.screen, TEAL, p, int(r * 0.63), width)
-            D.circle(self.screen, TEAL, p, int(r * 0.24))
-        elif k == "eat":
-            D.polygon(
-                self.screen,
-                INK,
-                pts(
-                    [
-                        (-0.56, -0.08),
-                        (0.56, -0.08),
-                        (0.31, 0.37),
-                        (0, 0.46),
-                        (-0.31, 0.37),
-                    ]
-                ),
-            )
-            line([(-0.3, -0.3), (0.43, -0.54)])
-        elif k == "exercise":
-            D.polygon(self.screen, INK, pts([(0, -0.63), (0.58, 0.42), (-0.58, 0.42)]))
-            D.polygon(self.screen, c, pts([(0, -0.23), (0.24, 0.24), (-0.24, 0.24)]))
-        elif k == "sleep":
-            D.circle(self.screen, INK, p, int(0.56 * r))
-            D.circle(self.screen, c, (x + 0.24 * r, y - 0.2 * r), int(0.5 * r))
-        else:
-            line([(-0.35, -0.35), (0.35, 0.35)])
-            line([(-0.35, 0.35), (0.35, -0.35)])
+    def base_layers(self, w):
+        # Camera, geometry and line weights fully determine the static layer.
+        key = (
+            self.screen.get_size(),
+            tuple(self.camera),
+            self.scale,
+            w.center,
+            w.radius,
+            self.debug,
+            tuple((n.id, n.pos, n.radius) for n in w.nodes.values()),
+            w.edges,
+            self.tool in KINDS,
+        )
+        if key != getattr(self, "base_key", None):
+            target = self.screen
+            layer = pg.Surface(target.get_size())
+            layer.fill(PAPER)
+            layer.set_clip(self.area)
+            self.record_flows = []
+            self.flow_info = []
+            try:
+                self.screen = layer
+                self.terrain(w)
+                self.network(w)
+                self.base_layer = layer
+                self.base_key = key
+                self.flows = self.record_flows
+            finally:
+                self.record_flows = None
+                self.screen = target
+        self.screen.blit(self.base_layer, self.area, self.area)
+        for plan in self.flows:
+            tide.draw(self.screen, plan, self.draw_time, self.low)
 
-    def edge(self, p, q, r, s, m, fake=False, offset=0):
-        v = V(q) - p
-        if v.length() < 1:
-            return
-        v = v.normalize()
-        n = V(-v.y, v.x)
-        x = V(p) + v * r + n * offset
-        y = V(q) - v * (s + 3) + n * offset
-        d = (y - x).dot(v)
-        if d < 3:
-            return
-        col = PURPLE if fake else TEAL if m else "#96AAA8"
-        width = 2 if fake else max(1, min(11, round(1 + m * 0.055)))
-        if fake:
-            clipped = self.area.clipline(x, y)
-            if not clipped:
-                return
-            x = V(clipped[0])
-            d = dist(*clipped)
-            for i in range(0, int(d), 13):
-                D.line(self.screen, col, x + v * i, x + v * min(d, i + 7), width)
-        else:
-            D.line(self.screen, col, x, y - v * 4, width)
-        D.polygon(self.screen, col, [y, y - v * 10 + n * 6, y - v * 10 - n * 6])
-        if m > 100 or (self.debug and d > 45):
-            self.text(f"{m:.1f}", *((x + y) / 2 + n * 11), 12, col, True, "center")
-
-    def board(self):
-        w = self.w
+    def terrain(self, w):
         surf = self.screen
-        surf.set_clip(self.area)
         scale = self.scale
         center = self.xy(w.center)
         radius = int(w.radius * scale)
-        D.circle(surf, "#E4F0E6", center, radius)
-        spacing = scale if scale > 26 else 2 * scale
-        x, y = self.xy((0, 0))
-        for i in range(int(self.area.w / spacing) + 2):
-            for j in range(int(self.area.h / spacing) + 2):
-                D.circle(
-                    surf,
-                    "#C5D7CE",
-                    (
-                        x % spacing + i * spacing,
-                        y % spacing
-                        + j * spacing
-                        + self.area.top
-                        - self.area.top % spacing,
-                    ),
-                    1,
-                )
-        D.circle(surf, "#91BEAE", center, radius, 2)
+        D.circle(surf, self.theme["surface"], center, radius)
+        tide.grid(surf, self.area, self.xy((0, 0)), scale, self.tool in KINDS)
+        D.circle(surf, self.theme["boundary"], center, radius, 2)
         self.text(
             "SAN   /   " + f"{w.radius:.1f} u",
             center.x,
@@ -215,54 +190,227 @@ class View:
             "center",
         )
 
-        def rad(n):
-            return max(9, int(n.radius * scale))
+    def network(self, w):
+        # Ordered chain edges precede projections in the snapshot.
+        routes = []
+        totals = {}
+        loop = 0
+        obstacles = tuple(node.pos for node in w.nodes.values())
+        distance = 0
+        for i, j, m, fake, offset in w.edges:
+            a, b = w.nodes[i], w.nodes[j]
+            if a.hub or fake:
+                loop = i
+                distance = 0.0
+            path = tide.path(a.pos, b.pos, obstacles)
+            for index, (p, q) in enumerate(zip(path, path[1:])):
+                routes.append(
+                    (
+                        p,
+                        q,
+                        m,
+                        fake,
+                        offset if len(path) == 2 else 0,
+                        distance,
+                        loop,
+                        index == 0,
+                        index == len(path) - 2,
+                        i,
+                        j,
+                    )
+                )
+                distance += p.distance_to(q)
+            if not fake and j == loop and b.kind == "daily":
+                totals[loop] = distance
+        active = sum(bool(edge[2]) for edge in routes)
+        budget = min(self.theme["samples"], max(2, 850 // max(1, active)))
+        for a, b, m, fake, offset, distance, loop, first, last, i, j in routes:
+            plan = tide.prepare(
+                self.area,
+                self.xy(a),
+                self.xy(b),
+                self.scale,
+                m,
+                fake,
+                offset,
+                distance,
+                0 if fake else totals.get(loop, 0),
+                loop,
+                budget,
+                first,
+                last,
+            )
+            if plan:
+                self.record_flows.append(plan)
+                self.flow_info.append((i, j, m, fake))
 
-        for h in w.hubs:
-            last = h
-            for i in h.chain + ([h.id] if h.kind == "daily" and h.chain else []):
-                n = w.nodes[i]
-                self.edge(
-                    self.xy(last.pos),
-                    self.xy(n.pos),
-                    rad(last),
-                    rad(n),
-                    last.h if last.hub else last.out,
-                    False,
-                    5 if len(h.chain) == 1 else 0,
-                )
-                last = n
-        for n in w.nodes.values():
-            if n.target:
-                h = w.nodes[n.target]
-                self.edge(
-                    self.xy(n.pos),
-                    self.xy(h.pos),
-                    rad(n),
-                    rad(h),
-                    w.committed.get(n.id, (0, 0))[1],
-                    True,
-                    10,
-                )
-        for n in list(w.ruins.values()) + list(w.nodes.values()):
+    def hovered_flow(self):
+        mouse = V(self.mouse)
+        best = None
+        nearest = float("inf")
+        for plan, info in zip(self.flows, self.flow_info):
+            points, _, width, _, _, _ = plan
+            a, b = points[0][0], points[-1][0]
+            delta = b - a
+            if not delta.length_squared():
+                continue
+            t = max(0, min(1, (mouse - a).dot(delta) / delta.length_squared()))
+            gap = mouse.distance_to(a + delta * t)
+            if gap <= max(5, width * 0.625 + 2) and gap < nearest:
+                nearest, best = gap, info
+        return best
+
+    def flow_tip(self, w):
+        info = self.hovered_flow()
+        if not info:
+            return
+        i, j, m, fake = info
+        title = f"{LABEL[w.nodes[i].kind]} #{i}  →  {LABEL[w.nodes[j].kind]} #{j}"
+        value = f"{'投射' if fake else '真实'} Motivation   {m:.2f}"
+        rect = R(0, 0, max(font(14, True).size(s)[0] for s in (title, value)) + 24, 60)
+        rect.bottomleft = (self.mouse[0] + 14, self.mouse[1] - 10)
+        if rect.top < self.area.top:
+            rect.top = self.mouse[1] + 12
+        rect.clamp_ip(self.area)
+        col = PURPLE if fake else self.theme["crest"]
+        self.box(rect, WHITE, 7, col)
+        self.text(title, rect.x + 12, rect.y + 17, 14, INK, True)
+        self.text(value, rect.x + 12, rect.y + 41, 14, col, True)
+
+    def entities(self, w):
+        scale = self.scale
+        surf = self.screen
+        labels = []
+        # Reuse inactive glyphs and screen positions while only enemies move.
+        key = (
+            self.screen.get_size(),
+            tuple(self.camera),
+            scale,
+            self.selected,
+            self.source,
+            self.debug,
+            tuple(w.nodes.values()),
+            tuple(w.committed),
+        )
+        if getattr(self, "sprite_key", None) != key:
+            idle = []
+            dynamic = []
+            for n in w.nodes.values():
+                if (
+                    self.debug
+                    or not n.owner
+                    or n.hub
+                    or n.id in (self.selected, self.source)
+                    or n.hp < getattr(w.c.action, n.kind).hp
+                    or n.kind == "exercise"
+                    or (n.id in w.committed if n.kind == "plan" else n.eff)
+                ):
+                    dynamic.append(n)
+                    continue
+                r = tide.radius(scale)
+                img = shapes.sprite(n.kind, r, COLOR.get(n.kind, MUTED))
+                idle.append((img, img.get_rect(center=self.xy(n.pos))))
+            self.static_blits = idle
+            self.dynamic_nodes = dynamic
+            self.sprite_key = key
+        if self.static_blits:
+            surf.blits(self.static_blits, doreturn=False)
+        for n in sorted(
+            (*w.ruins.values(), *self.dynamic_nodes),
+            key=lambda n: (n.id != self.selected, n.kind != "broken", not n.hub),
+        ):
             p = self.xy(n.pos)
-            r = rad(n)
+            r = tide.radius(scale)
+            if (
+                not self.area.inflate(2 * r + 100, 2 * r + 100).collidepoint(p)
+                and n.id != self.selected
+                and not self.debug
+            ):
+                continue
+            if self.debug:
+                D.circle(surf, MUTED, p, n.radius * scale, 1)
             if n.id == self.selected or n.id == self.source:
                 D.circle(surf, PURPLE if self.tool == "project" else TEAL, p, r + 6, 2)
             if n.kind == "exercise" and (self.debug or self.selected == n.id):
                 D.circle(
-                    surf, "#DE8E74", p, int(w.c.action.exercise.attack_range * scale), 1
+                    surf,
+                    self.theme["exercise"],
+                    p,
+                    int(w.c.action.exercise.attack_range * scale),
+                    1,
                 )
-            self.icon(n.kind, p, r)
+            shot = None
+            if n.kind == "exercise":
+                firing = next(
+                    (
+                        e
+                        for e in reversed(self.effects)
+                        if e.kind == "hit" and e.source_id == n.id
+                    ),
+                    None,
+                )
+                if firing:
+                    u = min(
+                        1,
+                        max(
+                            0,
+                            (self.draw_time - firing.world_time_s)
+                            / self.theme["recoil"],
+                        ),
+                    )
+                    delta = self.xy(firing.target_pos) - p
+                    if delta.length_squared():
+                        direction = delta.normalize()
+                        if not self.low:
+                            home = V(1, -1).normalize()
+                            direction = direction.rotate(
+                                direction.angle_to(home) * max(0, (u - 0.4) / 0.6)
+                            ) * (0.68 + 0.32 * u)
+                        shot = direction
+            self.icon(
+                n.kind,
+                p,
+                r,
+                (
+                    bool(w.committed.get(n.id))
+                    if n.kind == "plan"
+                    else bool(getattr(n, "eff", 0))
+                ),
+                shot,
+            )
             if n.kind == "broken":
+                if not self.low:
+                    box = R(0, 0, 2 * r + 8, 2 * r + 8)
+                    box.center = p
+                    D.arc(
+                        surf,
+                        RED,
+                        box,
+                        0,
+                        tau
+                        * min(
+                            1,
+                            max(
+                                0,
+                                (n.end - w.time)
+                                / (n.duration or w.c.broken.hub_duration),
+                            ),
+                        ),
+                        2,
+                    )
+                labels.append(R(p.x - 24, p.y + r, 48, 24))
                 self.text(
                     f"{n.end-w.time:.1f}s", p.x, p.y + r + 11, 13, RED, True, "center"
                 )
             else:
-                hp = w.c.world.hub_hp if n.hub else w.spec(n.kind).hp
+                hp = w.c.world.hub_hp if n.hub else getattr(w.c.action, n.kind).hp
                 if n.hp < hp:
                     self.bar(p.x - r, p.y - r - 9, 2 * r, n.hp / hp, RED)
-                if n.hub or self.debug or not n.owner or n.id == self.selected:
+                if (
+                    n.id == self.selected
+                    or self.debug
+                    or (r >= 12 and (n.hub or not n.owner))
+                ):
                     label = (
                         (LABEL[n.kind] + f"  {n.h:.1f}")
                         if n.hub
@@ -271,7 +419,11 @@ class View:
                     if self.debug:
                         label += f" #{n.id}"
                     tw = font(13, True).size(label)[0] + 8
-                    self.box((p.x - tw / 2, p.y + r + 5, tw, 20), WHITE, 6)
+                    rect = R(p.x - tw / 2, p.y + r + 5, tw, 20)
+                    if rect.collidelist(labels) >= 0 and n.id != self.selected:
+                        continue
+                    labels.append(rect)
+                    self.box(rect, WHITE, 6)
                     self.text(
                         label,
                         p.x,
@@ -281,16 +433,69 @@ class View:
                         True,
                         "center",
                     )
+        # Group normal enemies with the same appearance into one SDL blit batch.
+        batch = []
+        foreground = []
+        sprites = {}
+        cx, cy = self.area.center
+        ox, oy = cx - self.camera.x * scale, cy + self.camera.y * scale
+        crowded = len(w.enemies) > 40 and not self.debug
         for e in w.enemies.values():
-            p = self.xy(e.pos)
-            r = max(17, int(e.radius * scale * 1.65))
+            px = ox + e.pos[0] * scale
+            py = oy - e.pos[1] * scale
+            r = tide.radius(scale, True)
+            if not self.debug and (
+                px < -r - 20
+                or px > self.area.right + r + 20
+                or py < self.area.top - r - 20
+                or py > self.area.bottom + r + 20
+            ):
+                continue
+            if (
+                crowded
+                and e.until > w.time
+                and e.id != self.selected
+                and e.hp
+                >= w.c.anger.hp
+                * (1 + w.c.spawn.hp_growth * e.born / w.c.spawn.difficulty_time)
+            ):
+                if not self.low:
+                    phase = e.id * 1.27 + w.time * 4.89
+                    px += 1.3 * cos(phase)
+                    py += 1.3 * sin(phase)
+                foreground.append((None, (round(px) - r - 18, round(py) - r - 18), r))
+                continue
+            if (
+                crowded
+                and e.until <= w.time
+                and e.id != self.selected
+                and e.hp
+                >= w.c.anger.hp
+                * (1 + w.c.spawn.hp_growth * e.born / w.c.spawn.difficulty_time)
+            ):
+                if r not in sprites:
+                    sprites[r] = shapes.sprite("anger", r, COLOR["anger"])
+                batch.append((sprites[r], (round(px) - r - 3, round(py) - r - 3)))
+            else:
+                foreground.append((e, V(px, py), r))
+        if batch:
+            surf.blits(batch, doreturn=False)
+        for e, p, r in foreground:
+            if e is None:
+                surf.blit(rage_badge(r), p)
+                continue
             if self.debug and e.target:
                 D.line(surf, RED, p, self.xy(w.nodes[e.target].pos))
             if e.id == self.selected:
                 D.circle(surf, INK, p, r + 6, 2)
+            if e.until > w.time and not self.low:
+                p += V(1, 0).rotate(e.id * 73 + w.time * 280) * 1.3
             self.face(p, r)
             if e.until > w.time:
                 D.circle(surf, RED, p, r + 2, 3)
+                for i in range(5):
+                    u = V(1, 0).rotate(72 * i + e.id * 19)
+                    D.line(surf, RED, p + u * (r + 2), p + u * (r + 6), 2)
                 self.text("!", p.x + r, p.y - r, 18, RED, True)
             self.bar(
                 p.x - r,
@@ -308,18 +513,69 @@ class View:
                 ),
                 RED,
             )
-        for t, k, *args in reversed(w.events):
-            if w.time - t > 0.14:
-                break
-            if k in ("hit", "strike"):
+
+    def feedback(self, w):
+        surf = self.screen
+        flashes = set()
+        for e in reversed(self.effects):
+            age = self.draw_time - e.world_time_s
+            if e.kind in ("hit", "strike") and age < self.theme["flash"]:
+                beam = (e.kind, e.origin, e.target_pos)
+                if beam in flashes:
+                    continue
+                flashes.add(beam)
+                q = self.xy(e.target_pos)
                 D.line(
                     surf,
-                    RED if k == "strike" else "#EE9F21",
-                    self.xy(args[0]),
-                    self.xy(args[1]),
-                    4,
+                    RED if e.kind == "strike" else self.theme["flow"],
+                    self.xy(e.origin),
+                    q,
+                    3,
                 )
-                D.circle(surf, WHITE, self.xy(args[1]), 8, 3)
+                D.circle(surf, WHITE, q, 8, 2)
+            if (
+                e.origin
+                and e.kind
+                in (
+                    "place",
+                    "kill",
+                    "broken",
+                    "loop",
+                    "close",
+                    "repaired",
+                    "project",
+                    "insert",
+                    "detach",
+                    "rage",
+                )
+                and not self.low
+            ):
+                center = self.xy(e.origin)
+                u = min(1, age / 0.6)
+                colour = (
+                    RED
+                    if e.kind in ("kill", "broken", "rage")
+                    else PURPLE if e.kind in ("close", "project") else TEAL
+                )
+                if e.kind in ("broken", "kill", "repaired", "close"):
+                    for i in range(8):
+                        v = V(1, 0).rotate(i * 45 + u * 40)
+                        pos = center + v * (
+                            12 + 26 * (1 - u if e.kind in ("repaired", "close") else u)
+                        )
+                        D.line(surf, colour, pos, pos + v * 6, max(1, 3 - int(3 * u)))
+                if e.target_id in w.nodes and e.kind in ("insert", "project"):
+                    D.circle(
+                        surf,
+                        colour,
+                        center.lerp(self.xy(w.nodes[e.target_id].pos), u),
+                        4,
+                    )
+                D.circle(surf, colour, center, 12 + age * 60, max(1, 3 - int(age * 5)))
+
+    def preview(self, w):
+        surf = self.screen
+        scale = self.scale
         if self.source in w.nodes:
             D.line(
                 surf,
@@ -329,38 +585,37 @@ class View:
                 3,
             )
         if self.tool in KINDS and self.area.collidepoint(self.mouse):
-            err = w.placement(self.tool, self.worldpos(self.mouse))
-            self.icon(
-                self.tool,
-                self.mouse,
-                round(
-                    scale
-                    * (
-                        w.c.world.hub_radius
-                        if self.tool == "imagination"
-                        else w.spec(self.tool).radius
-                    )
-                ),
+            cell = self.cell(self.mouse)
+            err = self.w.placement(self.tool, cell)
+            point = self.xy(cell)
+            color = TEAL if err == "OK" else RED
+            box = R(0, 0, round(scale), round(scale))
+            box.center = point
+            D.rect(surf, color, box, 2)
+            physical = (
+                w.c.world.hub_radius
+                if self.tool == "imagination"
+                else getattr(w.c.action, self.tool).radius
             )
+            D.circle(surf, color, point, round(physical * scale), 1)
+            if err != "COLLISION":
+                self.icon(self.tool, point, tide.radius(scale))
+            preview_text = (
+                self.reason(err) if err != "OK" else f"放置  {cell[0]}, {cell[1]}"
+            )
+            half = font(14, True).size(preview_text)[0] / 2 + 8
             self.text(
-                self.reason(err) if err != "OK" else "点击放置",
-                self.mouse[0],
-                self.mouse[1] + 40,
+                preview_text,
+                min(self.area.right - half, max(half, self.mouse[0])),
+                min(self.area.bottom - 14, point.y + scale * 0.5 + 16),
                 14,
                 RED if err != "OK" else TEAL,
                 True,
                 "center",
             )
-        surf.set_clip(None)
 
     def face(self, p, r):
-        if self.emoji:
-            if r not in self.faces:
-                self.faces[r] = pg.transform.smoothscale(self.emoji, (r * 2, r * 2))
-            self.screen.blit(self.faces[r], (p[0] - r, p[1] - r))
-        else:
-            D.circle(self.screen, RED, p, r)
-            self.text("!", *p, 16, WHITE, True, "center")
+        self.icon("anger", p, r)
 
     def bar(self, x, y, width, frac, col):
         self.box((x, y, width, 5), HAIR, 2)
@@ -410,12 +665,142 @@ class View:
             effect,
         ]
 
+    def self_panel(self, x):
+        w = self.w
+        a = w.state
+        self.text("自我    /    SELF", x, 103, 19, INK, True)
+        self.button(
+            "precise",
+            (x + 143, 88, 80, 31),
+            "概览" if self.precise else "精确值",
+            self.precise,
+            14,
+        )
+        rows = [
+            ("SAN", a.total, a.free / max(1, a.total)),
+            ("VIT", a.vit, a.vit / 100),
+            ("STR", a.strength, a.strength / 100),
+            ("MOOD", a.mood, a.mood / 100),
+        ]
+        cols = []
+        for i, (name, val, f) in enumerate(rows):
+            idx = 0 if f >= 0.75 else 1 if f >= 0.4 else 2 if f >= 0.15 else 3
+            col = (TEAL, self.theme["sleep"], self.theme["eat"], RED)[idx]
+            cols.append(col)
+            label = (
+                f"{val:.2f}" if self.precise else ("充沛", "平稳", "吃力", "不足")[idx]
+            )
+            self.text(name, x + 90, 158 + i * 38, 13, MUTED, True)
+            self.text(label, x + 157, 158 + i * 38, 14, col, True)
+            self.bar(x + 90, 171 + i * 38, 125, min(1, max(0, f)), col)
+        p = V(x + 37, 147)
+        D.circle(self.screen, cols[0], p, 13)
+        D.arc(
+            self.screen,
+            RED if a.overload else PURPLE,
+            R(p.x - 17, p.y - 17, 34, 34),
+            0,
+            tau * min(1, a.load / max(1, a.total)),
+            3,
+        )
+        D.polygon(
+            self.screen,
+            cols[1],
+            [p + v for v in [(-17, 19), (17, 19), (10, 75), (-10, 75)]],
+        )
+        for sign in (-1, 1):
+            D.lines(
+                self.screen,
+                cols[2],
+                False,
+                [p + (sign * 16, 23), p + (sign * 24, 48), p + (sign * 28, 72)],
+                8,
+            )
+            D.line(self.screen, cols[2], p + (sign * 7, 74), p + (sign * 13, 132), 11)
+        D.circle(self.screen, WHITE, p + (0, 37), 9)
+        D.circle(self.screen, cols[3], p + (0, 37), 6)
+        lines = (
+            [
+                f"占用 {a.load:g}   剩余 {a.free:.2f}",
+                f"睡眠 +{a.total-w.c.world.initial_san:.2f}   半径 {w.radius:.2f}",
+                f"进食 +{w.income:.2f}   基础 +{w.passive:.2f}/s",
+                f"破缺 {w.broken_injury:.2f}   侵蚀 {w.direct:.2f}",
+            ]
+            if self.precise
+            else [
+                "想象占用理智，闭合后释放。",
+                "睡眠增加总理智与建造范围。",
+                "无目标的愤怒会持续侵蚀自我。",
+            ]
+        )
+        if a.overload:
+            lines.insert(0, "超载 · 无法新增想象")
+        elif not a.free and w.c.self_state.allow_cross:
+            lines.insert(0, "额度用尽 · 还可创建一次")
+        for i, line in enumerate(lines):
+            self.text(line, x, 313 + i * 22, 14, RED if i == 0 and a.overload else INK)
+        self.bar(
+            x, 418, 220, a.load / max(1, a.total, a.load), RED if a.overload else PURPLE
+        )
+        self.text("想象占用" if not a.overload else "理智超载", x, 437, 13, MUTED)
+        for e in self.effects:
+            if not self.low and e.kind in ("overload", "relief", "erode"):
+                D.circle(
+                    self.screen,
+                    TEAL if e.kind == "relief" else RED,
+                    p if e.kind != "erode" else p + (0, 37),
+                    16 + 16 * (w.time - e.world_time_s),
+                    2,
+                )
+        if self.precise:
+            self.text("进食", x + 76, 432, 11, MUTED)
+            self.bar(
+                x + 108, 430, 112, w.income / max(0.001, w.income + w.passive), TEAL
+            )
+            self.text("侵蚀", x + 76, 447, 11, MUTED)
+            self.bar(
+                x + 108,
+                445,
+                112,
+                w.direct / max(0.001, w.direct + w.broken_injury),
+                RED,
+            )
+
     def panel(self):
         w = self.w
         x = self.area.right
         self.box((x, 74, self.W - x, self.area.h), WHITE, 0)
         x += 18
         y = 98
+        if self.sound_panel:
+            self.text("声音设置   /   F4", x, 104, 18, INK, True)
+            for j, (key, name) in enumerate(
+                zip(
+                    ("master", "music", "stinger", "alert", "gameplay", "ui"),
+                    ("总音量", "音乐", "音乐短句", "警告", "游戏音效", "界面"),
+                )
+            ):
+                v = self.audio.mix[key]
+                self.text(f"{name}   {v:.0%}", x, 151 + j * 44, 14)
+                self.bar(x, 166 + j * 44, 110, v, TEAL)
+                for i, sign in enumerate(("-", "+")):
+                    self.button(
+                        "gain" + sign + key,
+                        (x + 128 + 46 * i, 137 + j * 44, 40, 30),
+                        sign,
+                    )
+            self.button(
+                "mute",
+                (x, 408, 214, 36),
+                "打开声音" if self.audio.muted else "静音   M",
+            )
+            self.controls(x, self.area.bottom - 102)
+            return
+        if self.show_self:
+            self.self_panel(x)
+            y = self.area.bottom - 102
+            self.controls(x, y)
+            return
         if w.stage:
             title, l1, l2 = LESSONS[w.stage - 1]
             self.text(f"教程   {w.stage} / 7    {title}", x, y, 17, TEAL, True)
@@ -471,7 +856,11 @@ class View:
             ):
                 self.text(line, x, y + 55 + i * 28, 14, MUTED)
         y = self.area.bottom - 102
-        self.text("中键平移  ·  滚轮缩放  ·  右键取消", x, y, 13, MUTED)
+        self.controls(x, y)
+
+    def controls(self, x, y):
+        self.text("右键平移  ·  滚轮缩放", x, y, 12, MUTED)
+        self.button("sound", (x + 140, y - 13, 80, 25), "声音 F4", self.sound_panel, 12)
         self.button("home", (x, y + 17, 106, 32), "回到圆心", size=14)
         self.button("debug", (x + 114, y + 17, 106, 32), "调试 F3", self.debug, 14)
         self.button("retry", (x, y + 57, 106, 32), "重新开始", size=14)
@@ -481,19 +870,46 @@ class View:
         w = self.w
         self.box((0, 0, self.W, 74), WHITE, 0)
         self.logo(31, 37, 19)
-        self.text("ROUTINE", 60, 36, 19, INK, True)
+        self.button(
+            "self",
+            (56, 15, 111, 43),
+            "自我  SELF",
+            self.show_self and not self.sound_panel,
+        )
         cells = [
-            ("能量", f"{w.energy:.1f} +{w.income:.1f}/s"),
-            ("理智", f"{w.san:.1f}"),
+            ("能量", f"{w.energy:.1f} +{w.income+w.passive:.1f}/s"),
+            ("超载" if w.state.overload else "总理智", f"{w.san:.1f}"),
             ("真实动力", f"{sum(h.real for h in w.hubs):.1f}"),
-            ("伤害", f"{w.injury:.1f} / {w.c.injury.fail_threshold:g}"),
+            (
+                "直接侵蚀" if w.erosion else "伤害",
+                f"{w.injury:.1f} / {w.c.injury.fail_threshold:g}",
+            ),
             ("生存时间", clockstr(w.time)),
         ]
         for i, (label, value) in enumerate(cells):
             x = 186 + i * (self.W - 314) / 5
-            self.text(label, x, 19, 13, MUTED)
             self.text(
-                value, x, 45, 17, RED if i == 3 else TEAL if i == 0 else INK, True
+                label,
+                x,
+                19,
+                13,
+                (
+                    RED
+                    if (i == 1 and w.state.overload) or (i == 3 and w.erosion)
+                    else MUTED
+                ),
+            )
+            self.text(
+                value,
+                x,
+                45,
+                17 if font(17, True).size(value)[0] < (self.W - 314) / 5 - 5 else 13,
+                (
+                    RED
+                    if i == 3 or (i == 1 and w.state.overload)
+                    else TEAL if i == 0 else INK
+                ),
+                True,
             )
             if i == 3:
                 self.bar(x, 61, 100, w.injury / w.c.injury.fail_threshold, RED)
@@ -505,6 +921,19 @@ class View:
         )
         self.panel()
         y = self.area.bottom
+        key = (self.W, y, self.tool, self.mouse if self.mouse[1] >= y else None, w.c)
+        if key != getattr(self, "toolbar_key", None):
+            marker = len(self.buttons)
+            self.toolbar(w, y)
+            self.toolbar_buttons = self.buttons[marker:]
+            self.toolbar_image = self.screen.subsurface(R(0, y, self.W, 108)).copy()
+            self.toolbar_key = key
+        else:
+            self.buttons.extend(self.toolbar_buttons)
+            self.screen.blit(self.toolbar_image, (0, y))
+        self.status(w, y)
+
+    def toolbar(self, w, y):
         self.box((0, y, self.W, 108), WHITE, 0, HAIR)
         bw = int((self.W - 32) * 0.64 / 5)
         for i, k in enumerate(KINDS):
@@ -522,7 +951,7 @@ class View:
             )
             self.icon(k, (r.x + 23, r.y + 25), 14)
             self.text(f"{i+1}  {LABEL[k]}", r.x + 44, r.y + 24, 15, INK, True)
-            cost = "免费" if i == 4 else f"{w.spec(k).cost:g}"
+            cost = f"{w.c.self_state.load:g}理智" if i == 4 else f"{w.spec(k).cost:g}"
             self.text(
                 f"{DESC[i]}  {cost}", r.centerx, r.y + 56, 13, MUTED, False, "center"
             )
@@ -542,6 +971,8 @@ class View:
                 label,
                 self.tool == k,
             )
+
+    def status(self, w, y):
         msg = {
             "connect": "从枢纽或已接入的行为，拖到未连接的行为",
             "project": "从计划拖到目标枢纽",
@@ -558,9 +989,18 @@ class View:
             width = font(15, True).size(msg)[0] + 38
             self.box((self.area.centerx - width / 2, y - 50, width, 36), INK, 18)
             self.text(msg, self.area.centerx, y - 32, 15, WHITE, True, "center")
+        if w.erosion:
+            D.rect(
+                self.screen,
+                RED,
+                self.area,
+                2 if self.low else 2 + int(2 + 2 * sin(w.time * 6)),
+            )
+        if self.audio.muted:
+            self.text("静音", self.area.right - 52, 96, 13, MUTED, True)
         if self.debug:
             ms = sorted(self.s.ms or [0])
-            self.box((12, 86, 320, 96), INK, 9)
+            self.box((12, 86, 355, 125), INK, 9)
             for i, t in enumerate(
                 [
                     f"SEED {w.seed}   TICK {w.tick}   FPS {self.clock.get_fps():.0f}",
@@ -568,6 +1008,7 @@ class View:
                     + " / ".join(
                         f"{ms[int((len(ms)-1)*q)]:.2f}" for q in (0.5, 0.95, 0.99)
                     ),
+                    f"RME {self.audio.bar}   late {self.audio.late}   dropped {self.audio.backend.dropped}   overflow {w.stream.dropped}",
                     f"Fake {sum(h.fake for h in w.hubs):.2f}    Broken {len(w.ruins)}   +{sum(map(w.rate,w.groups())):.2f}/s",
                 ]
             ):
@@ -578,7 +1019,7 @@ class View:
         x = self.W * 0.095
         y = self.H * 0.49
         self.logo(x + 23, y - 210, 25)
-        self.text("日 常 防 线     /     DEMO   0.1", x + 64, y - 210, 16, TEAL, True)
+        self.text("日 常 防 线     /     DEMO   0.2", x + 64, y - 210, 16, TEAL, True)
         self.text("ROUTINE", x - 5, y - 117, 78, INK, True)
         self.text("把日常连成循环，抵御来袭的情绪。", x, y - 34, 20, MUTED)
         self.button("tutorial", (x, y + 36, 318, 60), "开始教程       →", True, 19)
@@ -586,9 +1027,9 @@ class View:
         self.button("quit", (x, y + 187, 100, 39), "退出")
         p = V(self.W * 0.725, y)
         r = min(self.W * 0.205, self.H * 0.32)
-        D.circle(self.screen, "#E0EFE4", p, r)
-        D.circle(self.screen, "#99C6B2", p, r, 2)
-        D.circle(self.screen, "#BFDCCD", p, r * 0.76, 1)
+        D.circle(self.screen, self.theme["surface"], p, r)
+        D.circle(self.screen, self.theme["boundary"], p, r, 2)
+        D.circle(self.screen, self.theme["major"], p, r * 0.76, 1)
         pts = [
             p + V(-0.45, 0.2) * r,
             p + V(-0.19, -0.46) * r,

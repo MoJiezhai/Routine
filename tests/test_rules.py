@@ -49,12 +49,12 @@ def test_T01():
     w = sim()
     run(w, 1000)
     h = w.nodes[1]
-    assert (w.time, h.base, h.real, h.fake, w.energy, w.injury) == (
+    assert (w.time, h.base, h.real, h.fake, round(w.energy, 8), w.injury) == (
         100,
         100,
         100,
         0,
-        110,
+        160,
         0,
     )
 
@@ -250,7 +250,7 @@ def test_T20():
     w.lost[3] = 60
     w.ruins[3] = Ruin(3, (3, 3), 0.35, 3, 10)
     w.step()
-    assert isclose(w.ended, 0.05) and isclose(w.energy, 85.1) and w.injury == 100
+    assert isclose(w.ended, 0.05) and isclose(w.energy, 85.125) and w.injury == 100
 
 
 def test_T21_T23_E13_E23_EM04_EM07():
@@ -290,7 +290,7 @@ def test_E04_E07_E18_E22():
     w.radius = 0
     w.advance(e, w.time + 0.1, 0.1)
     run(w, 100)
-    assert isclose(w.injury, 100 / 6) and w.ended is None
+    assert isclose(w.direct, 100 / 6) and isclose(w.injury, 200 / 6) and w.ended is None
 
 
 def test_E08_E09():

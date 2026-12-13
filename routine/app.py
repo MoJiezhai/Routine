@@ -4,11 +4,12 @@ os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
 from .view import *
 from .config import load
 from .world import World
+from .audio import Engine
 from .session import Session
 
 
 class App(View):
-    def __init__(self):
+    def __init__(self, hidden=False):
         pg.display.init()
         pg.font.init()
         pg.display.set_caption("ROUTINE   /   日常防线")
@@ -18,25 +19,30 @@ class App(View):
                 min(1280, pg.display.Info().current_w - 60),
                 min(800, pg.display.Info().current_h - 80),
             ),
-            pg.RESIZABLE,
+            pg.HIDDEN if hidden else pg.RESIZABLE,
         )
         self.layout()
         self.cfg = load()
-        self.emoji = None
-        try:
-            self.emoji = pg.image.load(ROOT / "assets/anger.png").convert_alpha()
-        except (pg.error, OSError):
-            pass
+        self.s = None
+        self.theme = theme()
+        self.draw_time = 0
+        self.sound_panel = False
+        self.volumes = {}
+        self.muted = False
+        self.low = self.theme["low_motion"]
+        self.show_self = self.precise = False
+        self.effects = []
         ico = pg.Surface((64, 64), pg.SRCALPHA)
         old = self.screen
         self.screen = ico
         self.icon("daily", (32, 32), 31)
         self.screen = old
         pg.display.set_icon(ico)
-        self.faces = {}
+        self.cursor = None
         self.debug = False
         self.s = None
         self.modal = ""
+        self.pan = None
         self.running = True
         self.mouse = (0, 0)
         self.buttons = []
@@ -51,16 +57,40 @@ class App(View):
     def start(self, mode, seed=None):
         if self.s:
             self.s.close()
+            self.audio.backend.stop()
+        self.base_key = self.sprite_key = self.toolbar_key = None
         self.cfg = load()
         self.w = World(
             seed if seed is not None else secrets.randbelow(1000000), mode, self.cfg
         )
+        self.show_self = self.precise = False
+        self.effects = []
+        self.cursor = None
+        self.audio = Engine(self.w.seed)
+        self.audio.mix.update(self.volumes)
+        self.audio.muted = self.muted
+        self.sound_panel = False
         self.s = Session(self.w, record="--smoke" not in sys.argv)
+        if self.s.file:
+            import hashlib, json
+            from dataclasses import asdict
+
+            config_hash = hashlib.sha256(
+                json.dumps(
+                    [self.audio.cfg, self.audio.mix, self.theme], sort_keys=True
+                ).encode()
+            ).hexdigest()
+            self.s.write("media", self.w.tick, self.audio.cfg["version"], config_hash)
+            self.audio.intent_sink = lambda bar, intent: self.s.write(
+                "intent", self.w.tick, bar, asdict(intent)
+            )
         self.modal = self.tool = self.note = ""
+        self.pan = None
         self.buttons = []
         self.until = self.selected = self.source = 0
         self.down = None
         self.debug = False
+        self.visual_time = 0.0
         self.camera = V(0, 0)
         self.scale = min(self.cfg.world.pixels_per_unit, self.area.h / 10)
 
@@ -72,20 +102,29 @@ class App(View):
         d = (V(p) - self.area.center) / self.scale
         return tuple(self.camera + (d.x, -d.y))
 
+    def cell(self, p):
+        from math import floor
+
+        return tuple(floor(v + 0.5) for v in self.worldpos(p))
+
     def get(self, i):
         return self.w.nodes.get(i) or self.w.enemies.get(i) or self.w.ruins.get(i)
 
     def hit(self, p):
         candidates = []
+        cell = self.cell(p)
         for group in (self.w.nodes, self.w.enemies, self.w.ruins):
             for i, n in group.items():
                 d = dist(self.xy(n.pos), p)
-                if d <= max(n.radius * self.scale + 6, 15):
+                if (group is not self.w.enemies and n.pos == cell) or d <= max(
+                    n.radius * self.scale + 6, 15
+                ):
                     candidates.append((d, i))
         return min(candidates, default=(0, 0))[1]
 
     def reason(self, code):
         return {
+            "SAN_OVERLOAD": "理智容量不足，请闭合或拆除想象",
             "OUTSIDE_SAN": "超出理智圈",
             "COLLISION": "位置被占用",
             "INSUFFICIENT_ENERGY": "能量不足，接入进食可持续生产",
@@ -109,6 +148,7 @@ class App(View):
         return True
 
     def cancel(self):
+        self.pan = None
         self.tool = ""
         self.source = 0
         self.down = None
@@ -130,8 +170,10 @@ class App(View):
                 return
             if cmd == "retry":
                 self.start(self.w.mode, self.w.seed)
+                self.audio.cue("ui")
             elif cmd == "menu":
                 self.s.close()
+                self.audio.backend.stop()
                 self.s = None
             elif cmd == "destroy":
                 self.do("destroy", self.selected)
@@ -140,7 +182,30 @@ class App(View):
         if not self.s or self.modal:
             return
         self.cancel()
-        if k == "home":
+        if k == "mute":
+            self.muted = self.audio.muted = not self.audio.muted
+            self.audio.backend.stop()
+            return
+        if k not in ("close", "detach", "summon", "clear"):
+            self.audio.cue("ui")
+        if k == "sound":
+            self.sound_panel = not self.sound_panel
+        elif k.startswith("gain"):
+            key = k[5:]
+            self.volumes[key] = self.audio.mix[key] = min(
+                1,
+                max(
+                    0, round(self.audio.mix[key] + (0.05 if k[4] == "+" else -0.05), 2)
+                ),
+            )
+        elif k == "self":
+            self.show_self = self.sound_panel or not self.show_self
+            self.sound_panel = False
+        elif k == "precise":
+            self.precise = not self.precise
+        elif k == "motion":
+            self.low = not self.low
+        elif k == "home":
             self.camera = V(self.w.center)
             self.scale = min(self.cfg.world.pixels_per_unit, self.area.h / 10)
         elif k == "debug":
@@ -190,7 +255,7 @@ class App(View):
             return
         i = self.hit(p)
         if self.tool in KINDS:
-            if self.do("place", self.tool, self.worldpos(p)):
+            if self.do("place", self.tool, self.cell(p)):
                 self.selected = self.w.serial
                 self.cancel()
             return
@@ -254,9 +319,18 @@ class App(View):
         if e.type == pg.MOUSEBUTTONUP and e.button == 1:
             self.release(e.pos)
         if e.type == pg.MOUSEBUTTONDOWN and e.button == 3:
-            self.cancel()
-        if e.type == pg.MOUSEMOTION and e.buttons[1]:
-            self.camera -= V(e.rel[0], -e.rel[1]) / self.scale
+            self.pan = (V(e.pos), self.camera.copy(), False)
+        if self.pan and e.type in (pg.MOUSEMOTION, pg.MOUSEBUTTONUP):
+            origin, camera, moved = self.pan
+            delta = V(e.pos) - origin
+            if self.area.collidepoint(origin) and (moved or delta.length() > 4):
+                self.camera = camera - V(delta.x, -delta.y) / self.scale
+                moved = True
+            self.pan = (origin, camera, moved)
+            if e.type == pg.MOUSEBUTTONUP and e.button == 3:
+                self.pan = None
+                if not moved:
+                    self.cancel()
         if e.type == pg.MOUSEWHEEL and self.area.collidepoint(self.mouse):
             p = V(self.worldpos(self.mouse))
             self.scale = max(12, min(160, self.scale * 1.12**e.y))
@@ -266,6 +340,10 @@ class App(View):
                 self.cancel()
                 self.selected = 0
             keys = {
+                pg.K_F4: "sound",
+                pg.K_m: "mute",
+                pg.K_TAB: "self",
+                pg.K_f: "motion",
                 pg.K_SPACE: "pause",
                 pg.K_F3: "debug",
                 pg.K_r: "retry",
@@ -291,6 +369,17 @@ class App(View):
                 self.modal = "failed"
             if self.source not in self.w.nodes:
                 self.source = 0
+            self.audio.frame(self.w, dt, self.s.paused or bool(self.modal))
+            self.cursor, events = self.w.stream.read(self.cursor)
+            self.effects = [
+                e
+                for e in (self.effects + events)[-self.theme["effects"] :]
+                if self.w.time - e.world_time_s < 0.6
+            ]
+            if not self.modal and not self.s.paused:
+                self.visual_time = max(
+                    self.visual_time, self.w.time + max(0, self.s.acc)
+                )
             self.board()
             self.hud()
             if self.modal:

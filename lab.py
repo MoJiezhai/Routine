@@ -4,7 +4,7 @@ import argparse, csv, platform, os, time, json
 from pathlib import Path
 from routine.world import World, Ruin, ordered, dist
 from routine.session import replay, digest
-from routine.config import load
+from routine.config import load, fingerprint
 
 SCENARIOS = (
     "starter",
@@ -62,26 +62,38 @@ def setup(seed, name, cfg):
 
 
 def simulate(args, cfg):
+    (args.out / "rules.json").write_text(
+        json.dumps(
+            dict(
+                version=cfg.self_state.version,
+                config=fingerprint(cfg),
+                seed=args.seed,
+                seconds=args.seconds,
+            )
+        )
+    )
     with open(args.out / "series.csv", "w", newline="") as f, open(
         args.out / "runs.csv", "w", newline=""
     ) as g:
         series = csv.writer(f)
         summary = csv.writer(g)
         series.writerow(
-            "scenario seed t energy san daily total_nodes enemies real fake maxH injury dps kills broken".split()
+            "scenario seed t energy san daily total_nodes enemies real fake maxH injury dps kills broken load free vit str mood radius active passive direct broken_injury untargeted eligible".split()
         )
         summary.writerow(
-            "scenario seed seconds failed injury kills breaks first_no_income_below_eat_cost".split()
+            "scenario seed seconds failed injury kills breaks first_no_income_below_eat_cost recovered_at".split()
         )
         for name in args.scenario or SCENARIOS:
             for seed in range(args.seed, args.seed + args.seeds):
                 w = setup(seed, name, cfg)
-                lock = None
+                lock = recovered = None
                 stamp = 1
                 while w.time < args.seconds and w.ended is None:
                     w.step()
                     if w.energy < cfg.action.eat.cost and not w.income and lock is None:
                         lock = w.time
+                    if lock and not recovered and w.income:
+                        recovered = w.time
                     if w.time >= stamp:
                         hs = w.hubs
                         series.writerow(
@@ -105,6 +117,18 @@ def simulate(args, cfg):
                                 ),
                                 w.kills,
                                 w.breaks,
+                                w.state.load,
+                                w.state.free,
+                                w.state.vit,
+                                w.state.strength,
+                                w.state.mood,
+                                w.radius,
+                                w.income,
+                                w.passive,
+                                w.direct,
+                                w.broken_injury,
+                                w.untargeted,
+                                sum(map(w.eligible, w.nodes.values())),
                             ]
                         )
                         stamp += 1
@@ -118,6 +142,7 @@ def simulate(args, cfg):
                         w.kills,
                         w.breaks,
                         lock,
+                        recovered,
                     ]
                 )
 
@@ -193,7 +218,7 @@ if __name__ == "__main__":
     p.add_argument("--seconds", type=float, default=120)
     p.add_argument("--replay", type=Path)
     p.add_argument("--config", type=Path)
-    p.add_argument("--out", type=Path, default=Path("reports"))
+    p.add_argument("--out", type=Path, default=Path("reports/v02"))
     p.add_argument("--bench", action="store_true")
     args = p.parse_args()
     cfg = load(args.config) if args.config else load()

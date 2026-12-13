@@ -76,6 +76,7 @@ class Ruin:
     owner: int
     end: float
     kind: str = "broken"
+    duration: float = 0.0
 
 
 @dataclass
@@ -94,6 +95,26 @@ class Enemy:
     until: float = 0.0
     wander: tuple = ()
     kind: str = "anger"
+
+
+from .presentation_events import Stream
+
+
+@dataclass(frozen=True)
+class SelfState:
+    total: float
+    load: float
+    vit: float
+    strength: float
+    mood: float
+
+    @property
+    def free(self):
+        return self.total - self.load
+
+    @property
+    def overload(self):
+        return max(0.0, -self.free)
 
 
 class World:
@@ -118,6 +139,9 @@ class World:
         self.committed = {}
         self.reset = 0.0
         self.deadline = c.spawn.first_time
+        self.stream = Stream()
+        self.passive = c.self_state.passive
+        self.direct = self.broken_injury = 0.0
         self.events = deque(maxlen=150)
         self.kills = self.breaks = 0
         self.stage = 1 if mode == "tutorial" else 0
@@ -145,7 +169,18 @@ class World:
         self.serial += 1
         return self.serial
 
-    def event(self, at, name, *args):
+    def event(self, at, name, *args, **data):
+        if name == "place":
+            data.update(source_id=self.serial, origin=args[1])
+        elif args and isinstance(args[0], int):
+            i = args[0]
+            n = self.nodes.get(i) or self.ruins.get(i) or self.enemies.get(i)
+            data.setdefault("source_id", i)
+            if n:
+                data.setdefault("origin", n.pos)
+            if len(args) > 1:
+                data.update(target_id=args[1])
+        self.stream.emit(name, at, realization=name == "close", **data)
         self.events.append((at, name, *args))
 
     def spec(self, k):
@@ -259,10 +294,38 @@ class World:
         self.income = fsum(income)
         self.san = self.c.world.initial_san + fsum(bonus)
         self.radius = sqrt(self.san)
+        s = self.c.self_state
+        old = getattr(self, "state", None)
+        self.state = SelfState(
+            self.san,
+            s.load * sum(n.kind == "imagination" for n in all_nodes),
+            s.vit,
+            s.strength,
+            s.mood,
+        )
+        if old and bool(old.overload) != bool(self.state.overload):
+            self.stream.emit("overload" if self.state.overload else "relief", self.time)
+
+    @staticmethod
+    def eligible(n):
+        return not n.hub or (n.kind == "daily" and not n.chain)
+
+    @property
+    def untargeted(self):
+        if not self.enemies or any(map(self.eligible, self.nodes.values())):
+            return 0
+        return len(self.enemies)
+
+    @property
+    def erosion(self):
+        return 100 / self.c.injury.seconds_per_minute if self.untargeted else 0.0
 
     def placement(self, k, p):
         if k not in KINDS:
             return "INVALID_KIND"
+        s = self.c.self_state
+        if k == "imagination" and self.state.free < (0 if s.allow_cross else s.load):
+            return "SAN_OVERLOAD"
         if len(p) != 2 or not all(map(isfinite, p)):
             return "NONFINITE_POSITION"
         if dist(p, self.center) > self.radius + EPS:
@@ -305,6 +368,10 @@ class World:
             r = self.nodes[a.owner].chain
             r.insert(0 if a.hub else r.index(i) + 1, j)
             b.owner = a.owner
+            if a.hub and len(r) == 1:
+                self.invalidate(a.id)
+                if a.kind == "daily":
+                    self.stream.emit("loop", t, source_id=a.id, origin=a.pos)
             if (
                 self.stage == 3
                 and j in self.detached
@@ -372,11 +439,13 @@ class World:
         if n.kind == "daily":
             self.balance(t)
         self.invalidate(i)
-        self.ruins[i] = Ruin(i, n.pos, n.radius, n.owner, t + duration)
+        self.ruins[i] = Ruin(
+            i, n.pos, n.radius, n.owner, t + duration, duration=duration
+        )
         if self.stage == 6 and n.owner:
             self.lesson_broken.add(i)
         self.breaks += 1
-        self.event(t, "broken", i)
+        self.event(t, "broken", i, damage_source="broken", reason=n.kind)
         self.refresh()
 
     def groups(self):
@@ -395,8 +464,12 @@ class World:
         g = self.groups()
         limit = self.c.injury.fail_threshold
         start = t
+        erosion = self.erosion
+        initial = self.injury
+        if erosion:
+            self.stream.emit("erode", t, damage_source="direct")
         for u in sorted({end} | {v for v in g.values() if t < v < end}):
-            rate = fsum(self.rate(i) for i, v in g.items() if v > t)
+            rate = erosion + fsum(self.rate(i) for i, v in g.items() if v > t)
             if rate and self.injury + rate * (u - t) >= limit - 1e-12:
                 self.ended = t = min(u, t + (limit - self.injury) / rate)
                 self.injury = limit
@@ -404,13 +477,16 @@ class World:
                 break
             self.injury += rate * (u - t)
             t = u
-        self.energy += self.income * (t - start)
+        direct = erosion * (t - start)
+        self.direct += direct
+        self.broken_injury += self.injury - initial - direct
+        self.energy += (self.income + self.passive) * (t - start)
         for i, b in list(self.ruins.items()):
             if b.end <= t + EPS:
                 del self.ruins[i]
                 if i in self.lesson_broken:
                     self.lesson_repaired = True
-                self.event(b.end, "repaired", i)
+                self.event(b.end, "repaired", i, origin=b.pos)
         self.lost = {i: h for i, h in self.lost.items() if g.get(i, 0) > t + EPS}
 
     def spawn(self, t):
@@ -441,9 +517,10 @@ class World:
         return e.speed * f, e.damage * f, e.interval / f
 
     def choose(self, e):
-        if e.target in self.nodes:
+        if e.target in self.nodes and self.eligible(self.nodes[e.target]):
             return
-        items = [n for n in ordered(self.nodes) if not n.hub or not n.chain]
+        e.target = 0
+        items = [n for n in ordered(self.nodes) if self.eligible(n)]
         outside = [
             n
             for n in items
@@ -469,6 +546,8 @@ class World:
             self.event(t, "rage", e.id)
         step = self.stats(e, t)[0] * dt
         if not e.entered:
+            if not any(map(self.eligible, self.nodes.values())):
+                return
             r = self.radius or 0.1
             if dist(e.pos, self.center) > r + EPS:
                 e.pos = move(e.pos, self.center, step)
@@ -481,13 +560,6 @@ class World:
             e.pos = move(
                 e.pos, self.nodes[e.target].pos, step, self.c.anger.attack_range
             )
-        else:
-            if not e.wander or dist(e.pos, e.wander) < EPS:
-                r = self.rng["walk"]
-                e.wander = offset(
-                    self.center, self.radius * sqrt(r.random()), tau * r.random()
-                )
-            e.pos = move(e.pos, e.wander, step)
 
     def combat(self, t):
         s = self.c.action.exercise
@@ -503,11 +575,21 @@ class World:
             e = self.enemies[i]
             e.hp -= s.damage * a.eff
             a.ready = t + s.attack_interval
-            self.event(t, "hit", a.pos, e.pos, s.damage * a.eff)
+            self.event(
+                t,
+                "hit",
+                a.pos,
+                e.pos,
+                s.damage * a.eff,
+                source_id=a.id,
+                target_id=i,
+                origin=a.pos,
+                target_pos=e.pos,
+            )
             if e.hp <= 0:
                 del self.enemies[i]
                 self.kills += 1
-                self.event(t, "kill", i)
+                self.event(t, "kill", i, origin=e.pos)
         for e in ordered(self.enemies):
             if not e.entered:
                 continue
@@ -520,7 +602,17 @@ class World:
             _, d, cd = self.stats(e, t)
             a.hp = max(0.0, a.hp - d)
             e.ready = t + cd
-            self.event(t, "strike", e.pos, a.pos, d)
+            self.event(
+                t,
+                "strike",
+                e.pos,
+                a.pos,
+                d,
+                source_id=e.id,
+                target_id=a.id,
+                origin=e.pos,
+                target_pos=a.pos,
+            )
             if not a.hp:
                 self.destroy(a, t)
 
