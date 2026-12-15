@@ -11,6 +11,21 @@ def sim():
     return w
 
 
+def test_displacement_is_independent_of_defeat():
+    w = sim()
+    e = w.spawn(0)
+    e.entered, e.target = True, 1
+    x, y = e.pos
+    hp = e.hp
+    assert w.displace_enemy(e.id, 1.5, -2)
+    assert e.pos == (x + 1.5, y - 2)
+    assert e.hp == hp and e.entered and e.target == 1 and w.kills == 0
+    before = digest(w)
+    assert not w.displace_enemy(e.id, float("nan"), 0)
+    assert not w.displace_enemy(-1, 0, 1)
+    assert digest(w) == before
+
+
 def run(w, n):
     for _ in range(n):
         w.step()

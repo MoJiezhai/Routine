@@ -2,6 +2,7 @@ import os
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 from routine.app import App, pg
+from routine.content import FIRST
 from routine.session import replay, digest
 from pathlib import Path
 
@@ -38,6 +39,9 @@ def test_tutorial(tmp_path, monkeypatch):
         )
         a.frame(0)
 
+    assert set(dict(a.buttons)) == {"chapters", "routine", "catalog", "slots", "quit", "settings"}
+    button("chapters")
+    assert FIRST in dict(a.buttons)
     button("tutorial")
     w = a.w
 
@@ -91,7 +95,9 @@ def test_tutorial(tmp_path, monkeypatch):
     go(105)
     assert w.stage == 7
     path = Path(a.s.file.name)
-    button("endless")
+    assert "endless" not in dict(a.buttons)
+    button(FIRST)
+    assert a.w.mode == FIRST
     assert a.w.time == 0 and a.w.stage == 0 and len(a.w.nodes) == 1
     assert digest(replay(path, a.cfg)) == digest(w)
     button("pause")

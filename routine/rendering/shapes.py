@@ -4,6 +4,7 @@ from math import tau, cos, sin
 D = pg.draw
 V = pg.Vector2
 from . import PALETTE as palette
+from . import atlas
 from collections import OrderedDict
 
 ink = palette["ink"]
@@ -16,7 +17,19 @@ def draw(s, k, p, r, c, t=0, active=False, shot=None):
     s.blit(image, image.get_rect(center=p))
 
 
-def sprite(k, r, c, t=0, active=False, shot=None):
+def clear():
+    global cache_bytes
+    cache.clear()
+    cache_bytes = 0
+
+
+def glyph(k, r, hidden=False):
+    return sprite(k, r, atlas.color(k), hidden=hidden)
+
+
+def sprite(k, r, c, t=0, active=False, shot=None, hidden=False):
+    if k not in atlas.registry:
+        raise KeyError(k)
     global cache_bytes
     r = max(2, int(r))
     frame = (
@@ -32,7 +45,7 @@ def sprite(k, r, c, t=0, active=False, shot=None):
             )
         )
     )
-    key = (k, r, c, frame, active)
+    key = (k, r, c, frame, active, hidden)
     if shot is None and key in cache:
         image = cache[key]
         cache.move_to_end(key)
@@ -43,6 +56,15 @@ def sprite(k, r, c, t=0, active=False, shot=None):
         phase = frame / {"daily": 12, "sleep": 10, "eat": 4, "plan": 5}.get(k, 1)
         paint(tmp, k, tmp.get_rect().center, r * factor, c, phase, active, shot, r)
         image = pg.transform.smoothscale(tmp, (size, size))
+        if hidden:
+            # Flood from the transparent exterior. All enclosed holes become solid.
+            mask = pg.mask.from_surface(image, 32)
+            mask.invert()
+            outside = mask.connected_component((0, 0))
+            outside.invert()
+            image = outside.to_surface(
+                setcolor=palette["silhouette"], unsetcolor=(0, 0, 0, 0)
+            )
         cost = image.get_pitch() * size
         if shot is None and cost <= palette["cache_bytes"]:
             while cache and (
@@ -71,6 +93,10 @@ def paint(s, k, p, r, c, t, active, shot, px):
         q = [polar(angle + tau * i / n) for i in range(n)]
         D.polygon(s, palette["entity"], q)
         D.polygon(s, ink, q, w)
+        if px >= 16:
+            D.polygon(
+                s, palette["major"], [p + (v - p) * 0.81 for v in q], max(1, w // 3)
+            )
 
     box = pg.Rect(0, 0, r * 2, r * 2)
     box.center = p
@@ -84,9 +110,7 @@ def paint(s, k, p, r, c, t, active, shot, px):
         "imagination",
         "broken",
     ):
-        D.circle(s, ink, p, r, w)
-        D.line(s, ink, pt(-0.4, 0), pt(0.4, 0), w)
-        return
+        return atlas.plate(s, k, p, r, px)
     ink = c
     base = palette["entity"]
     if k == "anger":
@@ -166,6 +190,8 @@ def paint(s, k, p, r, c, t, active, shot, px):
         D.rect(s, ink, box, w, d)
         if px < 7:
             return
+        if px >= 16:
+            D.rect(s, palette["major"], box.inflate(-3 * w, -3 * w), max(1, w // 3), d)
         if k == "sleep":
             D.circle(s, ink, p, r * (0.55 + 0.04 * sin(2 * t) * active))
             D.circle(s, base, pt(0.23, -0.17), r * 0.48)
@@ -199,8 +225,8 @@ def paint(s, k, p, r, c, t, active, shot, px):
         D.circle(s, base, p, r * 0.92)
         for i in range(n):
             a = tau * i / n + (t * 0.28 if daily else 0.14)
-            D.arc(
-                s, col, box, a, a + tau / n * (0.94 if daily else 0.64), max(2, w * 2)
+            atlas.sector(
+                s, col, p, r, r - 2 * w, a, tau / n * (0.94 if daily else 0.64)
             )
         if daily and px > 28:
             for i in range(24):

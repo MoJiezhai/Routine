@@ -66,6 +66,11 @@ class Session:
                 "start", w.seed, w.mode, fingerprint(w.c), w.c.self_state.version
             )
 
+        if w.modern and self.file:
+            from .storage import snapshot
+
+            self.write("snapshot", w.tick, snapshot(w))
+
     def write(self, *args):
         if self.file:
             self.file.write(json.dumps(args) + "\n")
@@ -89,12 +94,12 @@ class Session:
         self.acc = 0.0
 
     def update(self, seconds):
-        if self.paused:
+        if self.paused or self.w.offer:
             return
         c = self.w.c.simulation
         self.acc += min(0.25, seconds)
         for _ in range(c.max_steps_per_frame):
-            if self.acc + 1e-10 < c.dt or self.w.ended is not None:
+            if self.acc + 1e-10 < c.dt or self.w.ended is not None or self.w.offer:
                 break
             self.acc -= c.dt
             t = time.perf_counter()
@@ -118,9 +123,16 @@ def replay(path, cfg):
             kind, t, *args = json.loads(line)
             if type(t) != int or not w.tick <= t <= 5000000:
                 raise ValueError(t)
+            if kind == "snapshot":
+                from .storage import restore
+
+                w = restore(args[0], cfg)
+                continue
             if kind in ("media", "intent"):
                 continue
             while w.tick < t and w.ended is None:
+                if w.offer:
+                    raise ValueError("missing choice")
                 w.step()
             if kind == "edit":
                 _, cmd, result = args
@@ -128,7 +140,7 @@ def replay(path, cfg):
                     raise ValueError(("edit", t))
             elif kind in ("last", "check"):
                 failed, expected = args
-                if failed:
+                if failed and w.ended is None:
                     w.step()
                 if digest(w) != expected:
                     raise ValueError(("digest", t))

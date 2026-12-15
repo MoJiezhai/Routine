@@ -19,6 +19,8 @@ class Item(NamedTuple):
     born: float = 0
     hub: bool = False
     duration: float = 0
+    gear: str = ""
+    generation: int = 0
 
 
 class Scene(NamedTuple):
@@ -51,10 +53,26 @@ def capture(w):
             )
             last = n
     for n in w.nodes.values():
-        if n.target in w.nodes:
+        if getattr(w, "modern", False):
+            from ..campaign import targets
+
+            for j in targets(w, n):
+                edges.append((n.id, j, w.projections.get(n.id, {}).get(j, 0), True, 10))
+        elif n.target in w.nodes:
             edges.append((n.id, n.target, w.committed.get(n.id, (0, 0))[1], True, 10))
     nodes = {
-        n.id: Item(n.id, n.pos, n.radius, n.kind, n.hp, n.owner, n.h, n.eff, hub=n.hub)
+        n.id: Item(
+            n.id,
+            n.pos,
+            n.radius,
+            n.kind,
+            n.hp,
+            n.owner,
+            n.h,
+            n.eff,
+            hub=n.hub,
+            gear=w.data[n.id]["gear"] if getattr(w, "modern", False) else "",
+        )
         for n in w.nodes.values()
     }
     ruins = {
@@ -73,6 +91,7 @@ def capture(w):
             target=e.target,
             until=e.until,
             born=e.born,
+            generation=w.foes[e.id]["generation"] if getattr(w, "modern", False) else 0,
         )
         for e in w.enemies.values()
     }

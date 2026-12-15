@@ -3,6 +3,7 @@ from math import dist, fsum, sqrt, sin, cos, tau, expm1, isfinite
 from random import Random
 from collections import deque
 from .config import load
+from . import campaign as game
 
 EPS = 1e-9
 KINDS = ("eat", "sleep", "exercise", "plan", "imagination")
@@ -118,7 +119,11 @@ class SelfState:
 
 
 class World:
-    def __init__(self, seed=123, mode="endless", cfg=None):
+    modern = False
+    victory = False
+    offer = ()
+
+    def __init__(self, seed=123, mode="endless", cfg=None, unlocked=()):
         self.c = c = cfg or load()
         self.seed = seed
         self.mode = mode
@@ -152,6 +157,8 @@ class World:
         self.lesson_broken = set()
         self.lesson_injury = 0.0
         self.lesson_repaired = False
+        if mode in game.MODES:
+            game.init(self, unlocked)
         h = self.create("daily", self.center)
         h.real = h.base = c.world.target_motivation
         self.daily(h, 0)
@@ -184,7 +191,7 @@ class World:
         self.events.append((at, name, *args))
 
     def spec(self, k):
-        return getattr(self.c.action, k)
+        return (game.SPECS.get(k) if self.modern else None) or getattr(self.c.action, k)
 
     def create(self, k, pos):
         w = self.c.world
@@ -199,6 +206,8 @@ class World:
             i if hub else 0,
         )
         self.nodes[i] = n
+        if self.modern:
+            game.register(self, n)
         return n
 
     def daily(self, h, t):
@@ -226,9 +235,15 @@ class World:
             return
         m = self.c.motivation
         raw = []
+        shares = game.shares(self, ds) if self.modern else None
         for h in ds:
             h.base += -expm1(-dt / m.tau) * (
-                self.c.world.target_motivation / len(ds) - h.base
+                (
+                    self.c.world.target_motivation * shares[h.id]
+                    if shares
+                    else self.c.world.target_motivation / len(ds)
+                )
+                - h.base
             )
             a, p, phi, x, y, start = h.wave
             while t + EPS >= start + m.noise_period:
@@ -251,6 +266,8 @@ class World:
             h.real = max(0.0, h.base + scale * v)
 
     def refresh(self):
+        if self.modern:
+            return game.refresh(self)
         nodes = self.nodes
         groups = {}
         for i, (j, value) in sorted(list(self.committed.items())):
@@ -314,14 +331,18 @@ class World:
     def untargeted(self):
         if not self.enemies or any(map(self.eligible, self.nodes.values())):
             return 0
-        return len(self.enemies)
+        return sum(e.kind == "anger" for e in self.enemies.values())
 
     @property
     def erosion(self):
         return 100 / self.c.injury.seconds_per_minute if self.untargeted else 0.0
 
     def placement(self, k, p):
-        if k not in KINDS:
+        if self.modern and k != "imagination":
+            code = game.permission(self, k)
+            if code != "OK" or k not in game.ACTIONS:
+                return code if code != "OK" else "INVALID_KIND"
+        elif k not in KINDS:
             return "INVALID_KIND"
         s = self.c.self_state
         if k == "imagination" and self.state.free < (0 if s.allow_cross else s.load):
@@ -342,6 +363,11 @@ class World:
         return "OK"
 
     def command(self, op, i=0, j=0):
+        if self.modern:
+            return game.command(self, op, i, j)
+        return self._edit(op, i, j)
+
+    def _edit(self, op, i=0, j=0):
         if self.ended is not None:
             return "GAME_OVER"
         t = self.time
@@ -404,6 +430,8 @@ class World:
             self.inspected = i
         else:
             return "INVALID_TARGET"
+        if self.modern:
+            game.sanitize(self)
         self.event(t, op, i, j)
         self.refresh()
         return "OK"
@@ -444,6 +472,8 @@ class World:
         )
         if self.stage == 6 and n.owner:
             self.lesson_broken.add(i)
+        if self.modern:
+            game.remove(self, n)
         self.breaks += 1
         self.event(t, "broken", i, damage_source="broken", reason=n.kind)
         self.refresh()
@@ -461,6 +491,8 @@ class World:
         ) / self.c.injury.seconds_per_minute
 
     def integrate(self, t, end):
+        if self.modern:
+            return game.integrate(self, t, end)
         g = self.groups()
         limit = self.c.injury.fail_threshold
         start = t
@@ -513,10 +545,14 @@ class World:
         return e
 
     def stats(self, e, t):
+        if self.modern:
+            return game.stats(self, e, t)
         f = self.c.anger.rage_multiplier if t < e.until else 1.0
         return e.speed * f, e.damage * f, e.interval / f
 
     def choose(self, e):
+        if self.modern:
+            return game.choose(self, e)
         if e.target in self.nodes and self.eligible(self.nodes[e.target]):
             return
         e.target = 0
@@ -536,6 +572,8 @@ class World:
         ).id
 
     def advance(self, e, t, dt):
+        if self.modern:
+            return game.advance(self, e, t, dt)
         if e.born == t:
             return
         c = self.c.rage
@@ -562,6 +600,8 @@ class World:
             )
 
     def combat(self, t):
+        if self.modern:
+            return game.combat(self, t)
         s = self.c.action.exercise
         for a in ordered(self.nodes):
             if a.kind != "exercise" or not a.eff or a.ready > t + EPS:
@@ -616,6 +656,17 @@ class World:
             if not a.hp:
                 self.destroy(a, t)
 
+    def displace_enemy(self, enemy_id: int, dx: float, dy: float) -> bool:
+        """Apply a world-space displacement without damage or retargeting."""
+        enemy = self.enemies.get(enemy_id)
+        if self.ended is not None or enemy is None or enemy.hp <= 0:
+            return False
+        pos = (enemy.pos[0] + dx, enemy.pos[1] + dy)
+        if not all(map(isfinite, pos)):
+            return False
+        enemy.pos = pos
+        return True
+
     def lesson(self, t):
         h = self.nodes.get(1)
         if (
@@ -655,6 +706,8 @@ class World:
             self.stage = 7
 
     def step(self):
+        if self.modern:
+            return game.step(self)
         if self.ended is not None:
             return
         dt = self.c.simulation.dt

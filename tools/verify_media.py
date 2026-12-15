@@ -117,6 +117,7 @@ def package(path):
         exe = next(n for n in names if n.endswith(".exe"))
         root = Path(exe).parent
         for f in [
+            *(ROOT / "assets/art").glob("*"),
             *BANK.glob("*.wav"),
             BANK / "manifest.json",
             *(ROOT / "configs").glob("*.toml"),

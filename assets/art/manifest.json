@@ -1,0 +1,678 @@
+{
+  "version": "0.3.2",
+  "license": "CREDITS.txt",
+  "assets": [
+    {
+      "key": "eat",
+      "family": "action",
+      "variant": "normal",
+      "source": "routine/rendering/shapes.py",
+      "source_hash": "9f539225710b33d288783a81f309eb13034497ad9f276b2a112162c22749e893",
+      "rgba256": "28e13fc990ad852db69bf52e1ba8a657b70f49cb64f129d5af665617e248c0b5"
+    },
+    {
+      "key": "eat",
+      "family": "action",
+      "variant": "silhouette",
+      "source": "routine/rendering/shapes.py",
+      "source_hash": "9f539225710b33d288783a81f309eb13034497ad9f276b2a112162c22749e893",
+      "rgba256": "1d143dac50d5f32d9df6245c390401ac2548c1ad8b3d9fa3dc6e5e95f353fdbb"
+    },
+    {
+      "key": "sleep",
+      "family": "action",
+      "variant": "normal",
+      "source": "routine/rendering/shapes.py",
+      "source_hash": "9f539225710b33d288783a81f309eb13034497ad9f276b2a112162c22749e893",
+      "rgba256": "322e650cd521a3958982e92c018701f1d83a6624f0eea37dd97839dc97656261"
+    },
+    {
+      "key": "sleep",
+      "family": "action",
+      "variant": "silhouette",
+      "source": "routine/rendering/shapes.py",
+      "source_hash": "9f539225710b33d288783a81f309eb13034497ad9f276b2a112162c22749e893",
+      "rgba256": "18da8548ae6257291fcf62f3e6dc94834f15b5d189bae270d2a57b020204c6ef"
+    },
+    {
+      "key": "exercise",
+      "family": "action",
+      "variant": "normal",
+      "source": "routine/rendering/shapes.py",
+      "source_hash": "9f539225710b33d288783a81f309eb13034497ad9f276b2a112162c22749e893",
+      "rgba256": "f7462ae17ba65ecf4b666ddf1ccd546006c68804b737ff7e4014d095cfd351a6"
+    },
+    {
+      "key": "exercise",
+      "family": "action",
+      "variant": "silhouette",
+      "source": "routine/rendering/shapes.py",
+      "source_hash": "9f539225710b33d288783a81f309eb13034497ad9f276b2a112162c22749e893",
+      "rgba256": "3d526f363749231fbaa430f59492f1cbd67ec9364a13b55fad96314b96a7f37d"
+    },
+    {
+      "key": "plan",
+      "family": "action",
+      "variant": "normal",
+      "source": "routine/rendering/shapes.py",
+      "source_hash": "9f539225710b33d288783a81f309eb13034497ad9f276b2a112162c22749e893",
+      "rgba256": "1f91c3d84c417f152da82169d25e34115181088166ca758b597d22761f54158e"
+    },
+    {
+      "key": "plan",
+      "family": "action",
+      "variant": "silhouette",
+      "source": "routine/rendering/shapes.py",
+      "source_hash": "9f539225710b33d288783a81f309eb13034497ad9f276b2a112162c22749e893",
+      "rgba256": "9ccb40ec1e210ddba27a17f041c74be43aae4bc9f03ad9e98fbdcad3ec95422c"
+    },
+    {
+      "key": "meditate",
+      "family": "action",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "a4526056cc7d231376851e86a829c6393fc1be5b5ec08f0b7942dba76a976c3c"
+    },
+    {
+      "key": "meditate",
+      "family": "action",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "af2eeb44161cbc45a4399c081e609d4b85a2201545cd7a92b95d91287a30b9b9"
+    },
+    {
+      "key": "play",
+      "family": "action",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "b2da3ca71c598cd1d1c6d1c66bd344dcbe7efac9fe5855b7f7c4717ec7b911ee"
+    },
+    {
+      "key": "play",
+      "family": "action",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "f7227a163e5d2775d81d02f759a79be5a0647d3c5af7511dc2b0dd0d4fec126e"
+    },
+    {
+      "key": "read",
+      "family": "action",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "da8ba6c26168b1b65c6c6ad2b3833e57de8947b555e6cb383c16a371c7bb4236"
+    },
+    {
+      "key": "read",
+      "family": "action",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "92ff68ed3906e22f8ce3152dbffa546f47b62e4d53815a1d480ad445368a2525"
+    },
+    {
+      "key": "study",
+      "family": "action",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "099dbbb13bdb1f03479acfdf32529f54273f22d552cbeda8a13d527ddd99cb7d"
+    },
+    {
+      "key": "study",
+      "family": "action",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "d5a0a6c200a40419370ebd47d1cdd06cd6092c2c7904404561f58df3207891d3"
+    },
+    {
+      "key": "daydream",
+      "family": "action",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "290aca2984f0931fdf3403ed6539a4bc7046f4027cb8118ce57b77dd7d285df2"
+    },
+    {
+      "key": "daydream",
+      "family": "action",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "3010edc7ec0d9b917230acd8ba454e5d171211b3c878bf1e29aa18f185318965"
+    },
+    {
+      "key": "rest",
+      "family": "action",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "7a0405b9ce50864a99c15f8a61e02e72c64d259576f0337f48ed2f75ce6233e7"
+    },
+    {
+      "key": "rest",
+      "family": "action",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "a3f8ffc4de2bf676f2fc9d57c518eb8e55b4a52cf83672efdf910877a379247c"
+    },
+    {
+      "key": "refuse",
+      "family": "action",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "7a8c5829ef3f2670efc7c72b13b82d7d545caad7f49d25aaae4157bbe1d191f4"
+    },
+    {
+      "key": "refuse",
+      "family": "action",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "d272aa121ec680ad6f281faa134338a4c09d795d2ff48ad9080bd148e73191f5"
+    },
+    {
+      "key": "accompany",
+      "family": "action",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "94a5d0c37a0f5bb426b65c8cea332017ff76e0596afa9af2c40adeed105319dc"
+    },
+    {
+      "key": "accompany",
+      "family": "action",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "da35bc1feb0d246301ddcfc8336343917975d93fcd8daece4303215eaffda6e0"
+    },
+    {
+      "key": "clean",
+      "family": "action",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "ea6c534e350e33b355557d837e480bea03d8576930ac7d0f80854c22f340757c"
+    },
+    {
+      "key": "clean",
+      "family": "action",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "38fc18ad94cfcfde2651fda91258fc85d57b6588dde8bb9193e30c2288eab0c7"
+    },
+    {
+      "key": "shower",
+      "family": "action",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "a35643a1c5fa8c9ac4178ea1252a40cf20f0776fe6c83bc7d5f8c643aaba35bb"
+    },
+    {
+      "key": "shower",
+      "family": "action",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "f931558b5cdb9805cc6ca88e61757636b562923f2eeb5fc07aec4a77030d472b"
+    },
+    {
+      "key": "anger",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/shapes.py",
+      "source_hash": "9f539225710b33d288783a81f309eb13034497ad9f276b2a112162c22749e893",
+      "rgba256": "a55e906eee86ad1e2ce4dc98aab27fa7cf678bbe313448d9abe2bbe1c366f8c8"
+    },
+    {
+      "key": "anger",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/shapes.py",
+      "source_hash": "9f539225710b33d288783a81f309eb13034497ad9f276b2a112162c22749e893",
+      "rgba256": "e2c4f56c117dfd9f1a06697ecf79c558aee934fafee63a6e0825228e6e59ccd8"
+    },
+    {
+      "key": "anxiety",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "e58503309e7cda5e7ee43da91b288d9854caffd8ae4f8a5c3fc965eb4c988f51"
+    },
+    {
+      "key": "anxiety",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "4e163d76c2275d0474c5b79297ce21899248af941bba1eacd7c3be3fd209991d"
+    },
+    {
+      "key": "self_rejection",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "e4abf00fddb376b9cbe914437b1bf36594c358b5537ffe787f5b5c0c91c7222f"
+    },
+    {
+      "key": "self_rejection",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "05d787c94560a6e07f50ae849ee1f66b8fda11c96c7de9bc077bfe2fe35ace46"
+    },
+    {
+      "key": "stress",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "83418a7799b76bde8ca60f75e391263620863cdac650b3ab3c74e6c6da9b2c7e"
+    },
+    {
+      "key": "stress",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "19321bd991467d578786f308700b222ebd192767d1d7aaf86dbb3f589838aa29"
+    },
+    {
+      "key": "sadness",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "cb45a8c2556a21f944316926dc4588f7f530ecad1e582a23804dff6223b5785f"
+    },
+    {
+      "key": "sadness",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "af2eeb44161cbc45a4399c081e609d4b85a2201545cd7a92b95d91287a30b9b9"
+    },
+    {
+      "key": "numbness",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "6eaa5259800d03c537c4cb125fc85b6c3559eec3e9e8846130384095c3e3b21d"
+    },
+    {
+      "key": "numbness",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "88c49d7987ef93fdcc72ed184527ef1509404c6ed538680eacea80a10054ac03"
+    },
+    {
+      "key": "impatience",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "13e9f911a0067f83edc39100f83777d2bcdc11e41f462ea682d8735ca55079d1"
+    },
+    {
+      "key": "impatience",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "60c77cfa5d07a55abf93c86172483f583847630ebc23ec8eeee33ca383b14522"
+    },
+    {
+      "key": "impulse",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "4b1e9e9e4764864d1a6b354ddb1722873682bd74580257e2a1e07571feb0f7a0"
+    },
+    {
+      "key": "impulse",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "a005b11fe6bbf99a4d13f20359677ee4233954943f2ceccb8a34317cb66393f6"
+    },
+    {
+      "key": "guilt",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "3119176a045f4c4b16149a6a8ad6ed48b8a41ed81c54ce3b8fcd25eac102f4d0"
+    },
+    {
+      "key": "guilt",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "ce44e4899b8d1a9cb8231a367b0b8d9ed02fe516754f2ed1db1282b9f7a83bda"
+    },
+    {
+      "key": "obsession",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "fd3afe53b1ac917612f176b361fbd4a0ed836064c9d4a68dbffcc462c6e3f0db"
+    },
+    {
+      "key": "obsession",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "af2eeb44161cbc45a4399c081e609d4b85a2201545cd7a92b95d91287a30b9b9"
+    },
+    {
+      "key": "distraction",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "ee1d600ffafa6ceec9dd05b5460a47752ba702424611718ed12671686d063393"
+    },
+    {
+      "key": "distraction",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "259f4661f8d21bea5397df99b4e50c35a5f678ad96f0b478ff1950f7690f46af"
+    },
+    {
+      "key": "avoidance",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "48518e2341ce106cdd64ef6ab23ea47128082ea881d1416a8eb51e0603db7ab0"
+    },
+    {
+      "key": "avoidance",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "45a7798ade3b590c5ae0ab4a4426dd1eb9f1e204f06a792fd2fe578241c660da"
+    },
+    {
+      "key": "disappointment",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "444d7a7bf107e4021621efb464cdfe01ec8242aac47322d2397a9bc7ac21c49b"
+    },
+    {
+      "key": "disappointment",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "546b0e08aae5277db42ba4f52da5fd4b23dacf5aefd88542ff0ffe18f14c82ec"
+    },
+    {
+      "key": "comparison",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "1ff5987dca75a45d391991521a99926604f5cd1266fb8d2f220141fee55566a2"
+    },
+    {
+      "key": "comparison",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "af2eeb44161cbc45a4399c081e609d4b85a2201545cd7a92b95d91287a30b9b9"
+    },
+    {
+      "key": "monotony",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "dabbb659209535f2e18b9199720f328821b1be884e62c275fe3c6436381c0b89"
+    },
+    {
+      "key": "monotony",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "40ab8e27190611ef9ad2f75172afed9a1a7ddef27886d8eb1e79c03b9e544612"
+    },
+    {
+      "key": "doubt",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "741b50da001ebde8aec830c8d654e34d2c46b4b98f8566435950e9fd6456ad88"
+    },
+    {
+      "key": "doubt",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "515f7298584a4f53c9ea8077ab3e5fdb68645bcc9c290426d80d77713d1d197f"
+    },
+    {
+      "key": "confusion",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "dea46743a1ea0c9b12ea9a87666173cd6ddf798532f7e38d4b844650e87e0413"
+    },
+    {
+      "key": "confusion",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "7149242f8476d8adc5d97186d12e05eb35e6d405431d67f91d70bab7b8779c5a"
+    },
+    {
+      "key": "fatigue",
+      "family": "emotion",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "94a976df5dcd199a22a23101c7a4b496119432b6166c86295478c1891a232e13"
+    },
+    {
+      "key": "fatigue",
+      "family": "emotion",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "23aa4e56c5da6e99468f4d43e3a29110d93ae75cbe545647aee4b84ba6ea488e"
+    },
+    {
+      "key": "ordinary_plate",
+      "family": "accessory",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "74a10f03aafdbfd86f7c8d9f53d81f51918f7364eb582391f4fbc34176f3e810"
+    },
+    {
+      "key": "ordinary_plate",
+      "family": "accessory",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "ffc9720aee19c3b4bb0bbcdb4c13d5d857012011e566f79233c437ced77758e7"
+    },
+    {
+      "key": "mirror",
+      "family": "accessory",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "1ad211da46076bfbc3e7b6cacbdc219447dd26c28ab193705a4c79e648475cd1"
+    },
+    {
+      "key": "mirror",
+      "family": "accessory",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "00bf06ee0c4f8e8e03db9320724515efbb5cc948b090b34c0c9fc4235639e79f"
+    },
+    {
+      "key": "habit",
+      "family": "accessory",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "ab2bcd1333ae883a390fce24af78043725c0263be2c68c8c562bf8c80f5a0687"
+    },
+    {
+      "key": "habit",
+      "family": "accessory",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "bdcb595e9ddf991bf1fa074e8c1c9f2766ad98ed7ed33a2a7d05e6d0d4e8b458"
+    },
+    {
+      "key": "reserve",
+      "family": "accessory",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "662e62f72fd3bcc35962485a4fc35f584685e8eaa75297830a69ed1c5fd1e794"
+    },
+    {
+      "key": "reserve",
+      "family": "accessory",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "fcb9bac2fe2a5377152e824a6e6380599ff7c13e22ef61fc0a3abb75ae750802"
+    },
+    {
+      "key": "calendar",
+      "family": "accessory",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "e575b7f315e5d2b9a87745e61c0c4030999db5eea1bb8215bdcabe7ca85e02f6"
+    },
+    {
+      "key": "calendar",
+      "family": "accessory",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "2bcecea5551ce86593f5cdf9a3838a7f961e15f7975a1dbe4f7b5c36db25f0bc"
+    },
+    {
+      "key": "sticky_notes",
+      "family": "accessory",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "9c14c54fcfa0d1cc2bee373a3e750bfa6e26cdf673fb14e9a581b0a400afdf12"
+    },
+    {
+      "key": "sticky_notes",
+      "family": "accessory",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "56121c0afc9c37e7a686dc881cf426a4a9a0f411e35092ca8c23c96a67a19ff7"
+    },
+    {
+      "key": "phone",
+      "family": "accessory",
+      "variant": "normal",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "e00ef53e23d7a32bbf619a41307726b359ad9da072e72911ca7d131ec81ed2c6"
+    },
+    {
+      "key": "phone",
+      "family": "accessory",
+      "variant": "silhouette",
+      "source": "routine/rendering/atlas.py",
+      "source_hash": "2f4a6ff5315a0166279618637f89cb6c51911b1f5a66bff7a300b0b44e801071",
+      "rgba256": "9a43fb232684a8fcfffaa21733bd5f590abc7dc132d0168cfb5346ed56d8fdeb"
+    },
+    {
+      "key": "daily",
+      "family": "hub",
+      "variant": "normal",
+      "source": "routine/rendering/shapes.py",
+      "source_hash": "9f539225710b33d288783a81f309eb13034497ad9f276b2a112162c22749e893",
+      "rgba256": "4b5c12fdb45153326c891793675f359bd51d4c7a5ac958ce3aba6509ab838dad"
+    },
+    {
+      "key": "daily",
+      "family": "hub",
+      "variant": "silhouette",
+      "source": "routine/rendering/shapes.py",
+      "source_hash": "9f539225710b33d288783a81f309eb13034497ad9f276b2a112162c22749e893",
+      "rgba256": "99c58d8ee12e319a3c7416b275851ee1ef7b06e44a03b6f4a1e0c986d6a3368a"
+    },
+    {
+      "key": "imagination",
+      "family": "hub",
+      "variant": "normal",
+      "source": "routine/rendering/shapes.py",
+      "source_hash": "9f539225710b33d288783a81f309eb13034497ad9f276b2a112162c22749e893",
+      "rgba256": "99ec251eb8dfa5939743a13fe20b2de7cf0689e72c52681981024271a7d5672c"
+    },
+    {
+      "key": "imagination",
+      "family": "hub",
+      "variant": "silhouette",
+      "source": "routine/rendering/shapes.py",
+      "source_hash": "9f539225710b33d288783a81f309eb13034497ad9f276b2a112162c22749e893",
+      "rgba256": "984d3cb0d4d9d6abfb4a5e5e71afcb2b54d9fcf46e5781a5f7ba525bb8cead9b"
+    },
+    {
+      "key": "broken",
+      "family": "broken",
+      "variant": "normal",
+      "source": "routine/rendering/shapes.py",
+      "source_hash": "9f539225710b33d288783a81f309eb13034497ad9f276b2a112162c22749e893",
+      "rgba256": "68de12eac17dcb231ec247507a578cd8ba29cd0b5d4482364f55f40d27a3c133"
+    },
+    {
+      "key": "broken",
+      "family": "broken",
+      "variant": "silhouette",
+      "source": "routine/rendering/shapes.py",
+      "source_hash": "9f539225710b33d288783a81f309eb13034497ad9f276b2a112162c22749e893",
+      "rgba256": "62be2f12e65e92e77cba96fcf9f3771d59ab78c1c96a58ea9b6174b11f7ee596"
+    }
+  ]
+}

@@ -142,23 +142,9 @@ def draw(s, plan, t, low=False):
         D.polygon(s, colors[-1] if base else C["muted"], arrow)
 
 
+from ..sources import path as world_path
+
+
 @lru_cache(2048)
 def path(start, end, obstacles):
-    a, b = V(start), V(end)
-    d = a.distance_to(b)
-    if d < 1.1:
-        return (a, b)
-    v = (b - a) / d
-    n = V(-v.y, v.x)
-    bends = []
-    for pos in obstacles:
-        p = V(pos) - a
-        t = p.dot(v)
-        side = p.dot(n)
-        if 0.4 < t < d - 0.4 and abs(side) < 0.47:
-            bends.append((t, 0.5 if side <= 0 else -0.5))
-    points = [a]
-    for t, shift in sorted(bends):
-        for x in (t - 0.3, t + 0.3):
-            points.append(a + v * x + n * shift)
-    return (*points, b)
+    return tuple(map(V, world_path(start, end, obstacles)))

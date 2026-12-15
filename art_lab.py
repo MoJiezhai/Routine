@@ -6,7 +6,7 @@ from pathlib import Path
 p = argparse.ArgumentParser()
 p.add_argument(
     "--scene",
-    choices="gallery network combat dense interaction self overload mixer grid scale enemy_style tidal palette".split(),
+    choices="gallery network combat dense interaction self overload mixer grid scale enemy_style tidal palette action_gallery emotion_gallery accessory_gallery icon_size_test chapter_ui codex_ui build_ui inspector_ui equipment_ui settings_ui dense_v032 v032 unlock_reveal_ui endless_offer_ui r2".split(),
     default="gallery",
 )
 p.add_argument("--out", type=Path)
@@ -38,11 +38,26 @@ from routine.rendering.fixtures import attach
 from routine.world import Ruin
 from routine.presentation_events import PresentationEvent
 
+from tools import art032
+
+if args.scene in ("r2", "unlock_reveal_ui", "endless_offer_ui"):
+    art032.r2(args)
+    sys.exit()
+if args.scene == "v032":
+    art032.all_scenes()
+    sys.exit()
+dense032 = args.scene == "dense_v032"
+if dense032:
+    args.scene = "dense"
 a = App(hidden=args.device)
 a.screen = pg.display.set_mode(
     tuple(map(int, args.size.split("x"))), pg.HIDDEN if args.device else 0
 )
 a.layout()
+if args.scene in art032.SCENES:
+    art032.export(a, args.scene, args.out)
+    pg.quit()
+    sys.exit()
 fixture = None
 if args.scene in ("dense", "interaction") or args.bench:
     a.start("sandbox", 123)
@@ -194,7 +209,18 @@ def render(t):
             if 0 <= w.time - ev.world_time_s < 0.6
         ]
     a.visual_time = t
-    a.board(fixture._replace(time=t) if fixture else None)
+    if dense032:
+        scene = capture(w)
+        scene = scene._replace(
+            edges=scene.edges
+            + tuple(
+                (j, i, m, False, 5)
+                for i, j, m, _, _ in scene.edges[: 200 - len(scene.edges)]
+            )
+        )
+        a.board(scene)
+    else:
+        a.board(fixture._replace(time=t) if fixture else None)
     a.hud()
     if a.modal:
         a.dialog()
@@ -208,7 +234,8 @@ def save():
     out.with_suffix(".json").write_text(
         json.dumps(
             dict(
-                scene=args.scene,
+                scene="dense_v032" if dense032 else args.scene,
+                fixture=True,
                 seed=123,
                 version=2,
                 config=fingerprint(w.c),
@@ -230,7 +257,7 @@ def save():
 
 t = args.time
 paused = False
-folder = Path("reports/v02/r3")
+folder = args.out.parent if args.out else Path("reports/v02/r3")
 folder.mkdir(exist_ok=True, parents=True)
 if args.matrix:
     original = (a.screen.get_size(), a.scale)

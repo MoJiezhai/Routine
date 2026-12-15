@@ -40,3 +40,8 @@ flash = 0.15
 recoil = 0.32
 cache_entries = 256
 cache_bytes = 16777216
+
+silhouette="#536065"
+mirror_light="#C6AAA4"
+mirror_dark="#85717C"
+mirror_frame="#A59BAA"

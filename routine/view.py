@@ -30,6 +30,9 @@ LABEL = dict(
     )
 )
 COLOR = {k: PALETTE[k] for k in LABEL}
+from .content import LABEL as NAMES, ACTIONS, EMOTIONS, FIRST, LEVELS, SPECS
+
+LABEL.update(NAMES)
 DESC = ["生产能量", "扩大理智圈", "自动攻击", "投射动力", "可转日常"]
 LESSONS = [
     ("接入进食", "点空格子放进食，从日常拖到它。", "运行时间，观察能量增加。"),
@@ -38,7 +41,7 @@ LESSONS = [
     ("投射动力", "想象占理智。日常拖到计划，", "按 P 从计划拖到想象，等投射。"),
     ("形成新日常", "用连线工具点两次想象自连。", "若有行为，从末塔拖回想象。"),
     ("观察破缺", "可拆一座已接入的行为塔。", "等残骸消失，观察伤害增长。"),
-    ("练习完成", "愤怒无目标时会直接侵蚀。", "可进入全新的无尽生存。"),
+    ("练习完成", "愤怒无目标时会直接侵蚀。", "接下来挑战第一章。"),
 ]
 
 
@@ -109,7 +112,7 @@ class View:
 
     def icon(self, k, p, r, active=False, shot=None):
         t = self.draw_time if self.s and not self.low else 0
-        shapes.draw(self.screen, k, p, r, COLOR.get(k, MUTED), t, active, shot)
+        shapes.draw(self.screen, k, p, r, shapes.atlas.color(k), t, active, shot)
 
     def edge(self, p, q, r, s, m):
         # Menu illustration
@@ -149,7 +152,7 @@ class View:
             self.debug,
             tuple((n.id, n.pos, n.radius) for n in w.nodes.values()),
             w.edges,
-            self.tool in KINDS,
+            self.tool in KINDS + ACTIONS,
         )
         if key != getattr(self, "base_key", None):
             target = self.screen
@@ -165,11 +168,17 @@ class View:
                 self.base_layer = layer
                 self.base_key = key
                 self.flows = self.record_flows
+                self.animated_flows = []
+                for plan in self.flows:
+                    if plan[2]:
+                        self.animated_flows.append(plan)
+                    else:
+                        tide.draw(layer, plan, 0, True)
             finally:
                 self.record_flows = None
                 self.screen = target
         self.screen.blit(self.base_layer, self.area, self.area)
-        for plan in self.flows:
+        for plan in self.animated_flows:
             tide.draw(self.screen, plan, self.draw_time, self.low)
 
     def terrain(self, w):
@@ -178,7 +187,7 @@ class View:
         center = self.xy(w.center)
         radius = int(w.radius * scale)
         D.circle(surf, self.theme["surface"], center, radius)
-        tide.grid(surf, self.area, self.xy((0, 0)), scale, self.tool in KINDS)
+        tide.grid(surf, self.area, self.xy((0, 0)), scale, self.tool in KINDS + ACTIONS)
         D.circle(surf, self.theme["boundary"], center, radius, 2)
         self.text(
             "SAN   /   " + f"{w.radius:.1f} u",
@@ -298,10 +307,12 @@ class View:
             for n in w.nodes.values():
                 if (
                     self.debug
+                    or n.gear
                     or not n.owner
                     or n.hub
                     or n.id in (self.selected, self.source)
-                    or n.hp < getattr(w.c.action, n.kind).hp
+                    or n.hp < (SPECS.get(n.kind) or getattr(w.c.action, n.kind)).hp
+                    or n.kind in SPECS
                     or n.kind == "exercise"
                     or (n.id in w.committed if n.kind == "plan" else n.eff)
                 ):
@@ -331,12 +342,20 @@ class View:
                 D.circle(surf, MUTED, p, n.radius * scale, 1)
             if n.id == self.selected or n.id == self.source:
                 D.circle(surf, PURPLE if self.tool == "project" else TEAL, p, r + 6, 2)
-            if n.kind == "exercise" and (self.debug or self.selected == n.id):
+            if n.kind in (
+                "exercise",
+                "meditate",
+                "play",
+                "study",
+                "read",
+                "shower",
+                "clean",
+            ) and (self.debug or self.selected == n.id):
                 D.circle(
                     surf,
                     self.theme["exercise"],
                     p,
-                    int(w.c.action.exercise.attack_range * scale),
+                    int(self.w.spec(n.kind).attack_range * scale),
                     1,
                 )
             shot = None
@@ -403,7 +422,42 @@ class View:
                     f"{n.end-w.time:.1f}s", p.x, p.y + r + 11, 13, RED, True, "center"
                 )
             else:
-                hp = w.c.world.hub_hp if n.hub else getattr(w.c.action, n.kind).hp
+                hp = (
+                    w.c.world.hub_hp
+                    if n.hub
+                    else (SPECS.get(n.kind) or getattr(w.c.action, n.kind)).hp
+                )
+                if n.kind == "meditate" and not self.low:
+                    last = next(
+                        (
+                            e
+                            for e in reversed(self.effects)
+                            if e.kind == "hit" and e.source_id == n.id
+                        ),
+                        None,
+                    )
+                    if last:
+                        progress = (self.draw_time - last.world_time_s) / 0.5
+                        if 0 <= progress < 1:
+                            D.circle(
+                                surf,
+                                TEAL,
+                                p,
+                                round(
+                                    r
+                                    + progress
+                                    * (SPECS[n.kind].attack_range * scale - r)
+                                ),
+                                1,
+                            )
+                if n.gear:
+                    badge = round(0.26 * r)
+                    at = p + V(r + 4, -0.52 * r)
+                    D.circle(surf, PAPER, at, max(4, badge + 2))
+                    if badge < 5:
+                        D.circle(surf, TEAL, at, 3)
+                    else:
+                        self.icon(n.gear, at, badge)
                 if n.hp < hp:
                     self.bar(p.x - r, p.y - r - 9, 2 * r, n.hp / hp, RED)
                 if (
@@ -439,11 +493,17 @@ class View:
         sprites = {}
         cx, cy = self.area.center
         ox, oy = cx - self.camera.x * scale, cy + self.camera.y * scale
-        crowded = len(w.enemies) > 40 and not self.debug
+        crowded = not self.w.modern and len(w.enemies) > 40 and not self.debug
         for e in w.enemies.values():
             px = ox + e.pos[0] * scale
             py = oy - e.pos[1] * scale
             r = tide.radius(scale, True)
+            if e.kind == "self_rejection":
+                r = round(1.5 * r)
+            elif e.generation:
+                from .content import ENEMIES
+
+                r = max(2, min(r - 1, round(r * e.radius / ENEMIES[e.kind].radius)))
             if not self.debug and (
                 px < -r - 20
                 or px > self.area.right + r + 20
@@ -485,12 +545,38 @@ class View:
                 surf.blit(rage_badge(r), p)
                 continue
             if self.debug and e.target:
-                D.line(surf, RED, p, self.xy(w.nodes[e.target].pos))
+                D.line(
+                    surf,
+                    RED,
+                    p,
+                    self.xy((w.nodes.get(e.target) or w.ruins[e.target]).pos),
+                )
+            if e.kind == "sadness" and (self.debug or e.id == self.selected):
+                from .content import T
+
+                D.circle(surf, RED, p, round(scale * T.aura), 1)
             if e.id == self.selected:
                 D.circle(surf, INK, p, r + 6, 2)
             if e.until > w.time and not self.low:
                 p += V(1, 0).rotate(e.id * 73 + w.time * 280) * 1.3
-            self.face(p, r)
+            if e.kind == "self_rejection":
+                ring = R(0, 0, round(r * 1.8) + 6, 2 * r + 6)
+                ring.center = p
+                for j in range(4):
+                    D.arc(
+                        surf,
+                        PURPLE,
+                        ring,
+                        j * tau / 4 + 0.1,
+                        (j + 1) * tau / 4 - 0.1,
+                        2,
+                    )
+            elif e.kind == "impulse" and not self.low:
+                from .content import T
+
+                if (w.time - e.born) % T.dash_period < T.dash_duration:
+                    D.circle(surf, RED, p, r + 3, 1)
+            self.icon(e.kind, p, r)
             if e.until > w.time:
                 D.circle(surf, RED, p, r + 2, 3)
                 for i in range(5):
@@ -505,14 +591,37 @@ class View:
                     1,
                     e.hp
                     / (
-                        w.c.anger.hp
-                        * (1 + w.c.spawn.hp_growth * e.born / w.c.spawn.difficulty_time)
-                        if not w.stage
-                        else w.c.anger.hp
+                        self.w.foes[e.id]["max_hp"]
+                        if self.w.modern
+                        else (
+                            w.c.anger.hp
+                            * (
+                                1
+                                + w.c.spawn.hp_growth
+                                * e.born
+                                / w.c.spawn.difficulty_time
+                            )
+                            if not w.stage
+                            else w.c.anger.hp
+                        )
                     ),
                 ),
                 RED,
             )
+
+        focus = (
+            self.hit(self.mouse)
+            if not self.page and self.area.collidepoint(self.mouse)
+            else 0
+        )
+        enemy = w.enemies.get(focus) or w.enemies.get(self.selected)
+        if enemy:
+            x, y = self.xy(enemy.pos)
+            if self.area.collidepoint(x, y):
+                x = max(46, min(x, self.area.right - 46))
+                y = min(y + 2 * tide.radius(scale, True) + 16, self.area.bottom - 14)
+                self.box((x - 42, y - 12, 84, 24), PAPER, 6)
+                self.text(LABEL[enemy.kind], x, y, 14, INK, True, "center")
 
     def feedback(self, w):
         surf = self.screen
@@ -584,7 +693,7 @@ class View:
                 self.mouse,
                 3,
             )
-        if self.tool in KINDS and self.area.collidepoint(self.mouse):
+        if self.tool in KINDS + ACTIONS and self.area.collidepoint(self.mouse):
             cell = self.cell(self.mouse)
             err = self.w.placement(self.tool, cell)
             point = self.xy(cell)
@@ -595,7 +704,7 @@ class View:
             physical = (
                 w.c.world.hub_radius
                 if self.tool == "imagination"
-                else getattr(w.c.action, self.tool).radius
+                else self.w.spec(self.tool).radius
             )
             D.circle(surf, color, point, round(physical * scale), 1)
             if err != "COLLISION":
@@ -623,7 +732,7 @@ class View:
 
     def inspect(self, n):
         w = self.w
-        if n.kind == "anger":
+        if n.kind in EMOTIONS:
             v, d, c = w.stats(n, w.time)
             return [
                 f"生命  {n.hp:.1f}     目标  #{n.target or '—'}",
@@ -656,7 +765,32 @@ class View:
             "sleep": f"+{n.eff*w.c.action.sleep.san_bonus:.2f} 理智",
             "exercise": f"{n.eff*w.c.action.exercise.damage:.2f} 伤害 / 次",
             "plan": f"目标 #{n.target or '—'}   已投 {w.committed.get(n.id,(0,0))[1]:.1f}",
-        }[n.kind]
+        }.get(n.kind, "")
+        if w.modern:
+            from .panels import DESCRIPTIONS
+
+            d = w.data[n.id]
+            b = w.ledger.get(n.id, {})
+            effect = DESCRIPTIONS[n.kind]
+            if n.kind == "read":
+                effect = f"{LABEL.get(d['selected'],'等待抽样')}   {max(0,d['until']-w.time):.1f} 秒"
+            if n.kind == "study" and d["xp"]:
+                effect = "经验   " + " ".join(
+                    f"{LABEL[k]} {v}" for k, v in list(d["xp"].items())[-2:]
+                )
+            if (
+                n.kind == "play"
+                and n.eff
+                and n.id not in getattr(w, "authorized", set())
+            ):
+                effect = "等待能量预算"
+            return [
+                f"生命 {n.hp:.1f}    {LABEL.get(d['gear'],'空槽')}",
+                f"输入 {n.inp:.1f}  输出 {n.out:.1f}  耗 {b.get('fixed',0)+n.cost:.1f}",
+                f"基础 {b.get('base',0):.0%}   实际 {n.eff:.0%}",
+                f"阅读 +{b.get('gain',0):.0%}   减益 {b.get('stacks',0)} 层",
+                effect,
+            ]
         return [
             f"生命  {n.hp:.1f}    所属  #{n.owner or '—'}",
             f"输入  {n.inp:.2f}    输出  {n.out:.2f}",
@@ -690,6 +824,9 @@ class View:
             label = (
                 f"{val:.2f}" if self.precise else ("充沛", "平稳", "吃力", "不足")[idx]
             )
+            if w.modern and not self.precise:
+                delta = w.attributes[i] - w.history[i]
+                label += " ↑" if delta > 0.3 else " ↓" if delta < -0.3 else " →"
             self.text(name, x + 90, 158 + i * 38, 13, MUTED, True)
             self.text(label, x + 157, 158 + i * 38, 14, col, True)
             self.bar(x + 90, 171 + i * 38, 125, min(1, max(0, f)), col)
@@ -722,7 +859,7 @@ class View:
         lines = (
             [
                 f"占用 {a.load:g}   剩余 {a.free:.2f}",
-                f"睡眠 +{a.total-w.c.world.initial_san:.2f}   半径 {w.radius:.2f}",
+                f"睡眠 +{a.total-(w.attributes[0] if w.modern else w.c.world.initial_san):.2f}   半径 {w.radius:.2f}",
                 f"进食 +{w.income:.2f}   基础 +{w.passive:.2f}/s",
                 f"破缺 {w.broken_injury:.2f}   侵蚀 {w.direct:.2f}",
             ]
@@ -801,24 +938,45 @@ class View:
             y = self.area.bottom - 102
             self.controls(x, y)
             return
-        if w.stage:
+        if w.modern:
+            if w.mode in LEVELS:
+                l = LEVELS[w.mode]
+                boss = w.enemies.get(w.boss_id)
+                title = l.title if not boss else "自我否定"
+                status = f"维持  {w.progress:.1f} / {l.duration:g} 秒"
+                if boss:
+                    status = f"生命  {boss.hp:.0f}     召唤 {max(0,w.summon_due-w.time):.1f} 秒"
+                elif w.state.vit < l.vit or w.state.mood < l.mood:
+                    status += (
+                        f"  宽限 {max(0,l.grace-w.lapse):.0f}"
+                        if w.lapse < l.grace
+                        else "  回落"
+                    )
+            else:
+                title = "无尽构筑"
+                status = f"下次选择  {max(0,w.reward_due-w.time):.1f} 秒"
+            self.text(title, x, y, 18, INK, True)
+            self.text(status, x, y + 28, 14, TEAL, True)
+            self.text(f"消灭 {w.kills}   在场 {len(w.enemies)}", x, y + 52, 14, MUTED)
+            y += 90
+        elif w.stage:
             title, l1, l2 = LESSONS[w.stage - 1]
-            self.text(f"教程   {w.stage} / 7    {title}", x, y, 17, TEAL, True)
+            self.text(f"序章   {w.stage} / 7    {title}", x, y, 17, TEAL, True)
             self.text(l1, x, y + 30, 14)
             self.text(l2, x, y + 53, 14)
             y += 89
             if w.stage >= 6:
                 self.button(
-                    "summon" if w.stage == 6 else "endless",
+                    "summon" if w.stage == 6 else FIRST,
                     (x, y - 9, 220, 32),
-                    "再召唤一次愤怒" if w.stage == 6 else "进入无尽生存",
+                    "再召唤一次愤怒" if w.stage == 6 else "进入第一章 · 身材焦虑",
                     True,
                 )
                 y += 44
         else:
             self.text("无尽生存", x, y, 19, INK, True)
             self.text(
-                f"击退  {w.kills}    在场  {len(w.enemies)}", x, y + 30, 14, MUTED
+                f"消灭  {w.kills}    在场  {len(w.enemies)}", x, y + 30, 14, MUTED
             )
             self.text(
                 f"下次来袭   {max(0,w.deadline-w.time):.1f} 秒",
@@ -832,17 +990,9 @@ class View:
         D.line(self.screen, HAIR, (x, y - 9), (x + 222, y - 9))
         n = self.get(self.selected)
         if n:
-            if n.kind == "anger":
-                self.face((x + 15, y + 22), 17)
-            else:
-                self.icon(n.kind, (x + 15, y + 22), 15)
-            self.text(f"{LABEL[n.kind]}    #{n.id}", x + 43, y + 22, 19, INK, True)
-            for i, line in enumerate(self.inspect(n)):
-                self.text(line, x, y + 61 + 25 * i, 14)
-            if n.kind == "plan" and n.target:
-                self.button("clear", (x, y + 180, 210, 32), "取消投射")
-            if n.kind == "imagination":
-                self.button("close", (x, y + 180, 210, 32), "闭合成日常")
+            from .archive import inspector
+
+            inspector(self, n, x, y)
         else:
             self.text("如何开始", x, y + 20, 17, INK, True)
             for i, line in enumerate(
@@ -859,7 +1009,11 @@ class View:
         self.controls(x, y)
 
     def controls(self, x, y):
-        self.text("右键平移  ·  滚轮缩放", x, y, 12, MUTED)
+        if self.w.modern:
+            self.button("slots", (x, y - 13, 63, 25), "存档", size=13)
+            self.button("catalog", (x + 68, y - 13, 64, 25), "图鉴", size=13)
+        else:
+            self.text("右键平移  ·  滚轮缩放", x, y, 12, MUTED)
         self.button("sound", (x + 140, y - 13, 80, 25), "声音 F4", self.sound_panel, 12)
         self.button("home", (x, y + 17, 106, 32), "回到圆心", size=14)
         self.button("debug", (x + 114, y + 17, 106, 32), "调试 F3", self.debug, 14)
@@ -878,7 +1032,14 @@ class View:
         )
         cells = [
             ("能量", f"{w.energy:.1f} +{w.income+w.passive:.1f}/s"),
-            ("超载" if w.state.overload else "总理智", f"{w.san:.1f}"),
+            (
+                "超载" if w.state.overload else "总理智",
+                (
+                    ("充裕" if w.state.free > 0 else "紧张")
+                    if w.modern and not self.precise
+                    else f"{w.san:.1f}"
+                ),
+            ),
             ("真实动力", f"{sum(h.real for h in w.hubs):.1f}"),
             (
                 "直接侵蚀" if w.erosion else "伤害",
@@ -921,7 +1082,17 @@ class View:
         )
         self.panel()
         y = self.area.bottom
-        key = (self.W, y, self.tool, self.mouse if self.mouse[1] >= y else None, w.c)
+        from . import archive as ui
+
+        key = (
+            ui.slots(self),
+            tuple(ui.allowed(w, k) for k in ui.slots(self)),
+            self.W,
+            y,
+            self.tool,
+            self.mouse if self.mouse[1] >= y else None,
+            w.c,
+        )
         if key != getattr(self, "toolbar_key", None):
             marker = len(self.buttons)
             self.toolbar(w, y)
@@ -935,27 +1106,46 @@ class View:
 
     def toolbar(self, w, y):
         self.box((0, y, self.W, 108), WHITE, 0, HAIR)
-        bw = int((self.W - 32) * 0.64 / 5)
-        for i, k in enumerate(KINDS):
-            r = R(14 + i * bw, y + 14, bw - 7, 78)
-            self.buttons.append((k, r))
-            self.box(
-                r,
-                (
-                    MINT
-                    if self.tool == k
-                    else PAPER if r.collidepoint(self.mouse) else WHITE
-                ),
-                10,
-                TEAL if self.tool == k else HAIR,
+        from . import archive as ui
+
+        count = 6
+        bw = int((self.W - 32) * 0.64 / count)
+        for i, k in enumerate(ui.slots(self)):
+            code = ui.allowed(w, k)
+            r = ui.tile(
+                self,
+                k if code == "OK" else None,
+                (14 + i * bw, y + 14, bw - 7, 78),
+                self.tool == k,
             )
-            self.icon(k, (r.x + 23, r.y + 25), 14)
-            self.text(f"{i+1}  {LABEL[k]}", r.x + 44, r.y + 24, 15, INK, True)
-            cost = f"{w.c.self_state.load:g}理智" if i == 4 else f"{w.spec(k).cost:g}"
-            self.text(
-                f"{DESC[i]}  {cost}", r.centerx, r.y + 56, 13, MUTED, False, "center"
+            if code == "OK" or k in ui.eligible(self):
+                self.icon(k, (r.x + 20, r.y + 24), 13)
+                ui.fit(
+                    self,
+                    f"{i+1} {LABEL[k]}",
+                    r.x + 38,
+                    r.y + 24,
+                    r.w - 41,
+                    15,
+                    INK,
+                    True,
+                )
+            else:
+                self.text(
+                    f"{i+1}  未解锁", r.centerx, r.y + 24, 14, MUTED, True, "center"
+                )
+            line = ui.cost(w, k) if code == "OK" else self.reason(code)
+            ui.fit(
+                self,
+                line,
+                r.x + 10,
+                r.y + 56,
+                r.w - 16,
+                13,
+                MUTED if code == "OK" else RED,
             )
-        x = 18 + 5 * bw
+        self.button("build", (14 + 5 * bw, y + 14, bw - 7, 78), "行为库 +", True, 14)
+        x = 18 + count * bw
         width = (self.W - x - 10) // 2
         for i, (k, label) in enumerate(
             [
@@ -985,7 +1175,7 @@ class View:
             msg = "已暂停  ·  可编辑    " + msg
         if pg.time.get_ticks() < self.until:
             msg = self.note
-        if msg:
+        if msg and self.page not in ("equipment", "build"):
             width = font(15, True).size(msg)[0] + 38
             self.box((self.area.centerx - width / 2, y - 50, width, 36), INK, 18)
             self.text(msg, self.area.centerx, y - 32, 15, WHITE, True, "center")
@@ -1016,15 +1206,20 @@ class View:
 
     def menu(self):
         self.debug = False
+        if self.prefs.warning:
+            self.text(self.prefs.warning, 36, self.H - 32, 14, RED)
         x = self.W * 0.095
         y = self.H * 0.49
         self.logo(x + 23, y - 210, 25)
-        self.text("日 常 防 线     /     DEMO   0.2", x + 64, y - 210, 16, TEAL, True)
+        self.text("日 常 防 线     /     DEMO   0.3.2 R2", x + 64, y - 210, 16, TEAL, True)
         self.text("ROUTINE", x - 5, y - 117, 78, INK, True)
         self.text("把日常连成循环，抵御来袭的情绪。", x, y - 34, 20, MUTED)
-        self.button("tutorial", (x, y + 36, 318, 60), "开始教程       →", True, 19)
-        self.button("endless", (x, y + 109, 318, 60), "无尽生存", False, 19)
-        self.button("quit", (x, y + 187, 100, 39), "退出")
+        self.button("chapters", (x, y + 8, 318, 53), "章节模式", True, 18)
+        self.button("routine", (x, y + 70, 318, 47), "无尽构筑", False, 17)
+        self.button("catalog", (x, y + 127, 154, 40), "图鉴")
+        self.button("slots", (x + 164, y + 127, 154, 40), "读档")
+        self.button("settings", (x + 110, y + 181, 208, 36), "设置   /   快捷栏")
+        self.button("quit", (x, y + 181, 100, 36), "退出")
         p = V(self.W * 0.725, y)
         r = min(self.W * 0.205, self.H * 0.32)
         D.circle(self.screen, self.theme["surface"], p, r)
@@ -1057,6 +1252,7 @@ class View:
             "retry": "重新开始？",
             "menu": "返回菜单？",
             "failed": "伤害已满 · 本局结束",
+            "victory": "已消灭自我否定 · 通关",
         }[k]
         lines = ["当前进度将结束。", f"种子   {w.seed}"]
         if k == "destroy":
@@ -1069,8 +1265,13 @@ class View:
             ]
         if k == "failed":
             lines = [
-                f"生存   {clockstr(w.time)}     击退   {w.kills}",
+                f"生存   {clockstr(w.time)}     消灭   {w.kills}",
                 f"种子   {w.seed}",
+            ]
+        if k == "victory":
+            lines = [
+                f"用时 {clockstr(w.time)}    消灭 {w.kills}",
+                self.notice or "本次情境已完成",
             ]
         self.text(title, x, y - 88, 24, INK, True, "center")
         for i, l in enumerate(lines):
@@ -1078,9 +1279,11 @@ class View:
         self.button(
             "yes",
             (x - 197, y + 56, 188, 49),
-            "同种子重试" if k == "failed" else "确认",
+            "同种子重试" if k in ("failed", "victory") else "确认",
             True,
         )
         self.button(
-            "no", (x + 9, y + 56, 188, 49), "返回菜单" if k == "failed" else "取消"
+            "no",
+            (x + 9, y + 56, 188, 49),
+            "返回菜单" if k in ("failed", "victory") else "取消",
         )

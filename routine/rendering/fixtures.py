@@ -63,6 +63,8 @@ def attach(app, kind):
         nodes[4].hp = 30
         app.selected = 4
     w = SimpleNamespace(
+        modern=False,
+        mode="fixture",
         nodes=nodes,
         enemies=enemies,
         ruins=ruins,

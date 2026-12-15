@@ -1,4 +1,4 @@
-import os, sys, secrets
+import os, sys, secrets, math
 
 os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
 from .view import *
@@ -6,11 +6,16 @@ from .config import load
 from .world import World
 from .audio import Engine
 from .session import Session
+from . import rewards, panels, archive as ui
+from .content import ACTIONS, LEVELS
 
 
 class App(View):
     def __init__(self, hidden=False):
         pg.display.init()
+        if not pg.font.get_init():
+            font.cache_clear()
+            glyph.cache_clear()
         pg.font.init()
         pg.display.set_caption("ROUTINE   /   日常防线")
         self.clock = pg.time.Clock()
@@ -44,25 +49,41 @@ class App(View):
         self.modal = ""
         self.pan = None
         self.running = True
+        panels.attach(self)
         self.mouse = (0, 0)
         self.buttons = []
 
     def layout(self):
+        self.buttons = []
+        self.viewport = None
+        self.toolbar_key = self.sprite_key = None
+        shapes.clear()
         self.W, self.H = self.screen.get_size()
         if self.W < 1000 or self.H < 680:
             self.W, self.H = max(1000, self.W), max(680, self.H)
             self.screen = pg.display.set_mode((self.W, self.H), pg.RESIZABLE)
         self.area = R(0, 74, self.W - 260, self.H - 182)
 
-    def start(self, mode, seed=None):
+    def start(self, mode, seed=None, restored=None, run_id=None):
+        panels.sync(self)
+        ui.reset(self)
+        rewards.reset(self)
+        self.page = self.notice = ""
+        self.run_id = run_id or secrets.token_hex(16)
         if self.s:
             self.s.close()
             self.audio.backend.stop()
         self.base_key = self.sprite_key = self.toolbar_key = None
         self.cfg = load()
-        self.w = World(
-            seed if seed is not None else secrets.randbelow(1000000), mode, self.cfg
+        self.w = restored or World(
+            seed if seed is not None else secrets.randbelow(1000000),
+            mode,
+            self.cfg,
+            self.store.profile["unlocked"] if self.store else (),
         )
+        if not restored and self.w.modern and self.store:
+            self.w.other_time = math.fsum(self.store.profile["runs"].values())
+        self.saved_tick = -1
         self.show_self = self.precise = False
         self.effects = []
         self.cursor = None
@@ -124,6 +145,12 @@ class App(View):
 
     def reason(self, code):
         return {
+            "INVALID_OFFER": "候选已失效，请重新选择",
+            "COOLDOWN": "配件冷却中",
+            "RUN_NOT_GRANTED": "本局尚未获得此内容",
+            "LOCKED_CONTENT": "尚未解锁",
+            "LEVEL_FORBIDDEN": "本关不可用",
+            "INCOMPATIBLE_ACCESSORY": "配件不适配",
             "SAN_OVERLOAD": "理智容量不足，请闭合或拆除想象",
             "OUTSIDE_SAN": "超出理智圈",
             "COLLISION": "位置被占用",
@@ -154,17 +181,22 @@ class App(View):
         self.down = None
 
     def action(self, k):
+        if self.s and k in ui.TOOLS:
+            ui.select(self, k)
+            return
+        if panels.dispatch(self, k):
+            return
         if k == "quit":
             self.running = False
             return
-        if k in ("tutorial", "endless"):
+        if k == "tutorial" and self.page == "chapters":
             self.start(k)
             return
         if k in ("yes", "no"):
             cmd = self.modal
             self.modal = ""
             self.buttons = []
-            if cmd == "failed":
+            if cmd in ("failed", "victory"):
                 cmd = "retry" if k == "yes" else "menu"
             elif k == "no":
                 return
@@ -172,9 +204,11 @@ class App(View):
                 self.start(self.w.mode, self.w.seed)
                 self.audio.cue("ui")
             elif cmd == "menu":
+                panels.sync(self)
                 self.s.close()
                 self.audio.backend.stop()
                 self.s = None
+                rewards.reset(self)
             elif cmd == "destroy":
                 self.do("destroy", self.selected)
                 self.cancel()
@@ -237,7 +271,19 @@ class App(View):
     def link(self, i, j):
         b = self.get(j)
         if self.tool == "project":
-            ok = self.do("project", i, j)
+            if (
+                self.w.modern
+                and i in self.w.data
+                and self.w.data[i]["gear"] == "sticky_notes"
+            ):
+                from .campaign import targets
+
+                ids = targets(self.w, self.w.nodes[i])
+                ok = self.do(
+                    "targets", i, [x for x in ids if x != j] if j in ids else ids + [j]
+                )
+            else:
+                ok = self.do("project", i, j)
         elif b and b.kind == "imagination":
             ok = self.do("close", j, i)
         else:
@@ -251,10 +297,12 @@ class App(View):
             if rect.collidepoint(p):
                 self.action(key)
                 return
+        if self.page:
+            return
         if not self.s or self.modal or not self.area.collidepoint(p):
             return
         i = self.hit(p)
-        if self.tool in KINDS:
+        if self.tool in KINDS or self.tool in ACTIONS:
             if self.do("place", self.tool, self.cell(p)):
                 self.selected = self.w.serial
                 self.cancel()
@@ -301,6 +349,76 @@ class App(View):
         if e.type == pg.WINDOWFOCUSLOST and self.s:
             self.s.pause(True)
             self.cancel()
+            return
+        if self.consume_click and e.type in (
+            pg.MOUSEBUTTONDOWN,
+            pg.MOUSEBUTTONUP,
+            pg.KEYDOWN,
+        ):
+            return
+        if self.page == "reward" and e.type == pg.MOUSEMOTION:
+            self.reward_focus = -1
+        if self.page == "reward" and e.type == pg.KEYDOWN:
+            if e.key in (pg.K_TAB, pg.K_LEFT, pg.K_RIGHT):
+                self.reward_focus = (
+                    self.reward_focus + (-1 if e.key == pg.K_LEFT else 1)
+                ) % len(self.w.offer)
+            elif e.key == pg.K_RETURN and self.reward_focus >= 0:
+                self.action("award/" + self.w.offer[self.reward_focus])
+            return
+        if self.modal in ("victory", "failed") and self.unlocks:
+            if e.type == pg.KEYDOWN and e.key in (pg.K_RETURN, pg.K_ESCAPE):
+                self.action("continue")
+            elif e.type == pg.MOUSEBUTTONDOWN and e.button == 1:
+                for key, rect in self.buttons:
+                    if key == "continue" and rect.collidepoint(e.pos):
+                        self.action(key)
+            return
+        if self.page == "equipment" and e.type == pg.KEYDOWN and e.key == pg.K_SPACE:
+            self.action("pause")
+            return
+        if self.page:
+            if e.type == pg.KEYDOWN and e.key == pg.K_ESCAPE:
+                self.action("dismiss")
+                return
+            if e.type == pg.MOUSEBUTTONDOWN and e.button == 1:
+                for key, rect in self.buttons:
+                    if rect.collidepoint(e.pos):
+                        self.action(key)
+                        return
+                if (
+                    self.page == "build"
+                    and self.viewport
+                    and not self.viewport.collidepoint(e.pos)
+                ):
+                    self.action("dismiss")
+                return
+            if (
+                e.type == pg.MOUSEWHEEL
+                and self.page in ("catalog", "build")
+                and self.viewport
+                and self.viewport.collidepoint(self.mouse)
+            ):
+                self.offset = max(0, min(self.limit, self.offset - e.y))
+                self.buttons = []
+                return
+            if self.page != "build":
+                return
+            if e.type == pg.KEYDOWN and e.key not in (
+                pg.K_SPACE,
+                pg.K_HOME,
+                pg.K_m,
+                pg.K_f,
+            ):
+                self.action("dismiss")
+        if (
+            e.type == pg.MOUSEWHEEL
+            and self.s
+            and not self.modal
+            and self.mouse[0] >= self.area.right
+            and self.selected
+        ):
+            self.scroll = max(0, min(getattr(self, "max_scroll", 0), self.scroll - e.y))
             return
         if self.modal:
             if e.type == pg.KEYDOWN and e.key in (pg.K_ESCAPE, pg.K_RETURN):
@@ -352,7 +470,7 @@ class App(View):
                 pg.K_p: "project",
                 pg.K_DELETE: "destroy",
                 pg.K_HOME: "home",
-                **{pg.K_1 + i: k for i, k in enumerate(KINDS)},
+                **{pg.K_1 + i: k for i, k in enumerate(ui.slots(self))},
             }
             if e.key in keys:
                 self.action(keys[e.key])
@@ -363,13 +481,33 @@ class App(View):
         if not self.s:
             self.menu()
         else:
-            if not self.modal:
+            if not self.modal and self.page in ("", "build", "equipment"):
                 self.s.update(dt)
+            if self.w.modern:
+                if self.w.offer and self.page in ("", "build", "equipment"):
+                    rewards.begin(self)
+                if self.saved_tick != self.w.tick and (
+                    self.w.ended is not None or self.w.tick % 100 == 0 or self.w.offer
+                ):
+                    panels.sync(self)
+                    self.saved_tick = self.w.tick
+            if self.page == "equipment" and (
+                self.selected != self.equipment_id or self.selected not in self.w.nodes
+            ):
+                self.page = ""
+            if self.selected != self.detail_id:
+                self.detail_id = self.selected
+                self.scroll = 0
             if self.w.ended is not None:
-                self.modal = "failed"
+                self.page = ""
+                self.modal = "victory" if self.w.victory else "failed"
             if self.source not in self.w.nodes:
                 self.source = 0
-            self.audio.frame(self.w, dt, self.s.paused or bool(self.modal))
+            self.audio.frame(
+                self.w,
+                dt,
+                self.s.paused or bool(self.modal or self.page not in ("", "build", "equipment")),
+            )
             self.cursor, events = self.w.stream.read(self.cursor)
             self.effects = [
                 e
@@ -382,8 +520,19 @@ class App(View):
                 )
             self.board()
             self.hud()
-            if self.modal:
+            if self.modal in ("victory", "failed") and self.unlocks:
+                rewards.draw(self, self.unlocks)
+            elif self.modal:
                 self.dialog()
+            elif self.unlocks and not self.page:
+                rewards.toast(self)
+                self.toast_left -= dt
+                if self.toast_left <= 0:
+                    self.unlocks = self.unlocks[1:]
+                    self.toast_left = 5
+        if self.page:
+            panels.overlay(self)
+        self.consume_click = False
         pg.display.flip()
 
     def run(self):
@@ -395,6 +544,7 @@ class App(View):
                     self.event(e)
                 self.frame(dt)
         finally:
+            panels.sync(self)
             if self.s:
                 self.s.close()
             pg.quit()

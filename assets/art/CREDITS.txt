@@ -1,0 +1,1 @@
+ROUTINE 0.3.2 | Original procedural artwork for ROUTINE. All rights reserved. No third-party emoji, illustrations or embedded fonts. Uses Windows system fonts at runtime.
