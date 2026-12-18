@@ -43,7 +43,7 @@ def test_complete():
                 for k in shapes.atlas.registry
             }
         )
-        == 42
+        == 43
     )
     with pytest.raises(KeyError):
         shapes.glyph("missing", 20)

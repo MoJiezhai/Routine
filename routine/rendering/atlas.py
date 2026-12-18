@@ -14,12 +14,12 @@ families = {
     "broken": ("broken",),
 }
 registry = {k: f for f, keys in families.items() for k in keys}
-if len(registry) != 42:
+if len(registry) != 43:
     raise ValueError("Invalid art catalog")
 colors = dict(
     zip(
         ACTIONS[4:],
-        "#9FCDB9 #E7B68E #DCCBA1 #A3C6D0 #C3B1DD #99C2B9 #E0A792 #B0CCAA #DBBF96 #87BDD5".split(),
+        "#9FCDB9 #E7B68E #DCCBA1 #A3C6D0 #C3B1DD #99C2B9 #E0A792 #B0CCAA #DBBF96 #87BDD5 #9EABD4".split(),
         strict=True,
     )
 )
@@ -265,6 +265,10 @@ def plate(s, k, p, r, px):
             poly(c, 41, 36, 64, 54, 43, 80, 17, 60)
             for x in (27, 36):
                 line(bg, x, 69 + (x - 27) * 0.7, x + 9, 56 + (x - 27) * 0.7, t=3)
+        elif k == "immerse":
+            dot(c, 50, 50, 8)
+            for d in (20, 32):
+                line(c, 50 - d, 50, 50, 50 - d, 50 + d, 50, 50, 50 + d, 50 - d, 50, t=4)
         elif k == "shower":
             line(c, 30, 40, 37, 24, 54, 19, 69, 26, 77, 40, 30, 40, t=t)
             for x in (36, 53, 70):

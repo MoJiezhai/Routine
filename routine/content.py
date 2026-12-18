@@ -5,7 +5,7 @@ from collections import namedtuple
 import hashlib, json, tomllib, math
 
 BASE = ("eat", "sleep", "exercise", "plan")
-EXTRA = "meditate play read study daydream rest refuse accompany clean shower".split()
+EXTRA = "meditate play read study daydream rest refuse accompany clean shower immerse".split()
 ACTIONS = BASE + tuple(EXTRA)
 INTERNAL = ("monotony", "doubt", "confusion", "fatigue")
 EMOTIONS = (
@@ -32,7 +32,7 @@ EnemySpec = namedtuple("EnemySpec", "hp speed damage interval reach radius")
 LABEL = dict(
     zip(
         ACTIONS + EMOTIONS + GEAR,
-        "进食 睡眠 锻炼 计划 冥想 玩耍 阅读 学习 白日梦 休息 拒绝 陪伴 清理 淋浴 愤怒 焦虑 自我否定 压力 悲伤 麻木 急躁 冲动 内疚 执念 分心 回避 失望 比较 单调 怀疑 混乱 疲劳 普通餐盘 镜子 习惯 储备 日历 便利贴 手机".split(),
+        "进食 睡眠 锻炼 计划 冥想 玩耍 阅读 学习 白日梦 休息 拒绝 陪伴 清理 淋浴 沉浸 愤怒 焦虑 自我否定 压力 悲伤 麻木 急躁 冲动 内疚 执念 分心 回避 失望 比较 单调 怀疑 混乱 疲劳 普通餐盘 镜子 习惯 储备 日历 便利贴 手机".split(),
         strict=True,
     )
 )
@@ -242,12 +242,74 @@ TUNING = [
 PATH = ROOT / "configs/v03.toml"
 
 
+def validate_fields(d):
+    require(set(d) == {"rules", "axes", "actions", "coupling"} and d["axes"], "fields")
+
+    def numbers(m, lo, hi):
+        require(
+            all(
+                type(x) in (int, float) and math.isfinite(x) and lo <= x <= hi
+                for x in m.values()
+            ),
+            "field range",
+        )
+
+    r = d["rules"]
+    flags = {"fields", "growth", "geometry", "protect_projection"}
+    require(
+        set(r)
+        == flags
+        | set(
+            "cell inertia threshold max_bonus reference_eff discount penalty eff_bonus eff_penalty floor fake_ratio san_cell sigma".split()
+        ),
+        "rules",
+    )
+    require(all(type(r[k]) is bool for k in flags), "switch")
+    numbers({k: v for k, v in r.items() if k not in flags}, 0, 1e3)
+    require(
+        0.1 <= r["cell"] <= 1
+        and 0.05 <= r["san_cell"] <= 0.5
+        and 0.5 <= r["sigma"] <= 10
+        and 0 < r["floor"] <= 1
+        and 0 < r["reference_eff"]
+        and max(r["threshold"], r["fake_ratio"], r["discount"], r["eff_penalty"]) < 1
+        and max(r["max_bonus"], r["penalty"], r["eff_bonus"]) <= 1,
+        "limits",
+    )
+    axes = set(d["axes"])
+    for spec in d["axes"].values():
+        require(
+            set(spec) == set("diffusion relaxation radius rise decay".split()), "axis"
+        )
+        numbers(spec, 0, 3600)
+        numbers({k: spec[k] for k in ("diffusion", "relaxation")}, 0, 1)
+        require(
+            0 < spec["radius"] <= 5 and min(spec["rise"], spec["decay"]) > 0,
+            "axis scale",
+        )
+    for k, a in d["actions"].items():
+        require(k in ACTIONS and set(a) <= {"prefer", "emit", "neutralize"}, "action")
+        for name, m in a.items():
+            require(set(m) <= axes, "axis name")
+            numbers(m, 0 if name == "neutralize" else -1, 1)
+    for k, m in d["coupling"].items():
+        require(k in axes and set(m) <= axes, "coupling")
+        numbers(m, -0.25, 0.25)
+    return d
+
+
+FIELDS = validate_fields(
+    tomllib.loads((ROOT / "configs/fields.toml").read_text("utf8"))
+)
+RULES = freeze(FIELDS["rules"])
+
+
 def load(path=PATH):
     d = tomllib.loads(path.read_text("utf-8-sig"))
     return (
         validate(d),
         hashlib.sha256(
-            json.dumps(d, sort_keys=True, allow_nan=False).encode()
+            json.dumps([d, FIELDS], sort_keys=True, allow_nan=False).encode()
         ).hexdigest(),
     )
 

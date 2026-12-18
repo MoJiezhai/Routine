@@ -149,6 +149,8 @@ class View:
             self.scale,
             w.center,
             w.radius,
+            w.geometry.key if w.geometry else None,
+            id(w.field_state),
             self.debug,
             tuple((n.id, n.pos, n.radius) for n in w.nodes.values()),
             w.edges,
@@ -167,6 +169,7 @@ class View:
                 self.network(w)
                 self.base_layer = layer
                 self.base_key = key
+                self.base_field = w.field_state
                 self.flows = self.record_flows
                 self.animated_flows = []
                 for plan in self.flows:
@@ -186,8 +189,46 @@ class View:
         scale = self.scale
         center = self.xy(w.center)
         radius = int(w.radius * scale)
-        D.circle(surf, self.theme["surface"], center, radius)
-        tide.grid(surf, self.area, self.xy((0, 0)), scale, self.tool in KINDS + ACTIONS)
+        from .san_geometry import signed_area
+        from .rendering import field_layer
+
+        if w.geometry:
+            origin = self.xy((0, 0))
+            loops = []
+            for path in w.geometry.loops:
+                points = (path * [scale, -scale] + tuple(origin)).tolist()
+                loops.append(points)
+                D.polygon(
+                    surf,
+                    self.theme["surface"] if signed_area(path) > 0 else PAPER,
+                    points,
+                )
+        else:
+            D.circle(surf, self.theme["surface"], center, radius)
+        if w.field_state is not None:
+            field_layer.draw(self, w.field_state)
+        tide.grid(
+            surf,
+            self.area,
+            self.xy((0, 0)),
+            scale,
+            self.tool in KINDS + ACTIONS,
+            overlay=w.field_state is not None,
+        )
+        if w.geometry:
+            for points in loops:
+                D.aalines(surf, self.theme["boundary"], True, points)
+            top = max(path[:, 1].max() for path in w.geometry.loops)
+            self.text(
+                f"SAN   /   {w.geometry.area:.1f} u²",
+                center.x,
+                self.xy((0, top)).y - 14,
+                12,
+                TEAL,
+                True,
+                "center",
+            )
+            return
         D.circle(surf, self.theme["boundary"], center, radius, 2)
         self.text(
             "SAN   /   " + f"{w.radius:.1f} u",
@@ -446,7 +487,7 @@ class View:
                                 round(
                                     r
                                     + progress
-                                    * (SPECS[n.kind].attack_range * scale - r)
+                                    * (self.w.spec(n.kind).attack_range * scale - r)
                                 ),
                                 1,
                             )
@@ -712,6 +753,17 @@ class View:
             preview_text = (
                 self.reason(err) if err != "OK" else f"放置  {cell[0]}, {cell[1]}"
             )
+            if err == "OK" and w.field_state is not None and self.tool in ACTIONS:
+                from .fields import sample, modifiers, R as rules
+
+                local = sample(w.field_state, cell)
+                score, cost, eff = modifiers(self.tool, local)
+                if self.tool == "immerse":
+                    preview_text += f"   场强 {score:.2f}   " + (
+                        "可沉浸" if score > rules.threshold else "待机场强不足"
+                    )
+                else:
+                    preview_text += f"   环境适配 {score:+.0%}"
             half = font(14, True).size(preview_text)[0] / 2 + 8
             self.text(
                 preview_text,
@@ -859,7 +911,7 @@ class View:
         lines = (
             [
                 f"占用 {a.load:g}   剩余 {a.free:.2f}",
-                f"睡眠 +{a.total-(w.attributes[0] if w.modern else w.c.world.initial_san):.2f}   半径 {w.radius:.2f}",
+                f"睡眠 +{a.total-(w.attributes[0] if w.modern else w.c.world.initial_san):.2f}   等效半径 {w.radius:.2f}",
                 f"进食 +{w.income:.2f}   基础 +{w.passive:.2f}/s",
                 f"破缺 {w.broken_injury:.2f}   侵蚀 {w.direct:.2f}",
             ]
@@ -1047,6 +1099,19 @@ class View:
             ),
             ("生存时间", clockstr(w.time)),
         ]
+        if getattr(w, "field_state", None) is not None:
+            cells[2] = (
+                "真实 / 目标",
+                f"{sum(h.real for h in w.hubs):.1f} / {w.motivation_target:.1f}",
+            )
+            x = 186 + 2 * (self.W - 314) / 5
+            self.text(
+                f"投射 {sum(h.fake for h in w.hubs):.1f}  沉浸 +{sum(w.motivation_bonus_by_node.values()):.1%}",
+                x,
+                63,
+                11,
+                TEAL,
+            )
         for i, (label, value) in enumerate(cells):
             x = 186 + i * (self.W - 314) / 5
             self.text(
@@ -1211,7 +1276,7 @@ class View:
         x = self.W * 0.095
         y = self.H * 0.49
         self.logo(x + 23, y - 210, 25)
-        self.text("日 常 防 线     /     DEMO   0.3.2 R2", x + 64, y - 210, 16, TEAL, True)
+        self.text("日 常 防 线     /     DEMO   0.4.1", x + 64, y - 210, 16, TEAL, True)
         self.text("ROUTINE", x - 5, y - 117, 78, INK, True)
         self.text("把日常连成循环，抵御来袭的情绪。", x, y - 34, 20, MUTED)
         self.button("chapters", (x, y + 8, 318, 53), "章节模式", True, 18)
@@ -1269,6 +1334,23 @@ class View:
                 f"种子   {w.seed}",
             ]
         if k == "victory":
+            from .panels import WRITE_ERROR
+
+            if self.notice == WRITE_ERROR:
+                self.text("通关进度尚未保存", x, y - 80, 22, RED, True, "center")
+                self.text(self.notice, x, y, 15, INK, False, "center")
+                if self.quit_warning:
+                    self.text(
+                        "再次关闭窗口将放弃未保存的奖励",
+                        x,
+                        y + 30,
+                        14,
+                        RED,
+                        False,
+                        "center",
+                    )
+                self.button("yes", (x - 96, y + 56, 192, 49), "重试保存", True)
+                return
             lines = [
                 f"用时 {clockstr(w.time)}    消灭 {w.kills}",
                 self.notice or "本次情境已完成",

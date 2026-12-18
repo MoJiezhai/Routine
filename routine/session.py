@@ -5,7 +5,20 @@ from .config import fingerprint
 from .world import World
 
 
+import numpy as np
+
+
+def persistent(w):
+    return {
+        k: v
+        for k, v in vars(w).items()
+        if k not in ("stream", "events", "rng", "c", "geometry")
+    }
+
+
 def canonical(x):
+    if isinstance(x, np.ndarray):
+        return [x.shape, hashlib.sha256(x.tobytes()).hexdigest()]
     if is_dataclass(x):
         data = asdict(x)
         if data.get("kind") == "broken":
@@ -23,9 +36,7 @@ def canonical(x):
 
 
 def digest(w):
-    state = {
-        k: v for k, v in vars(w).items() if k not in ("stream", "events", "rng", "c")
-    }
+    state = persistent(w)
     state["random"] = {k: r.getstate() for k, r in w.rng.items()}
     return hashlib.sha256(
         json.dumps(canonical(state), sort_keys=True).encode()

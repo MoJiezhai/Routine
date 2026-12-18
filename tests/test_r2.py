@@ -13,7 +13,7 @@ from routine.encounters import spawn, defeat
 
 
 def start(mode="lab03"):
-    w = World(123, mode)
+    w = World(123, mode, expansion=False)
     assert w.command("place", "eat", (-1, 0)) == "OK"
     assert w.command("insert", 1, 2) == "OK"
     return w, w.nodes[2]

@@ -1,5 +1,7 @@
 """Tick orchestration for chapters, construction mode and headless experiments."""
 
+from . import fields, motivation, san_geometry
+from .content import RULES as R, HASH
 from random import Random
 from math import dist, exp, fsum, sqrt
 from .content import ACTIONS, BASE, CONFIG, GEAR, ITEMS, LEVELS, MODES, SPECS, T
@@ -11,6 +13,15 @@ EPS = 1e-9
 
 def init(w, unlocked):
     w.modern = True
+    w.rules_hash = HASH
+    active = w.mode in ("routine", "lab03") and w.expansion
+    w.field_state = fields.make_state(w.seed) if active and R.fields else None
+    w.adaptive = active and R.geometry
+    w.geometry = None
+    w.san_sources=()
+    w.sleep_support=0.0
+    w.motivation_base = w.motivation_target = float(w.c.world.target_motivation)
+    w.motivation_bonus_by_node = {}
     w.other_time = 0.0
     w.phase = "maintain" if w.mode in LEVELS else "survival"
     w.unlocked = set(unlocked) | set(BASE)
@@ -65,6 +76,8 @@ def register(w, n):
 
 
 def permission(w, k):
+    if k == "immerse" and (not R.growth or w.field_state is None):
+        return "LEVEL_FORBIDDEN"
     if k not in ITEMS:
         return "INVALID_KIND"
     if w.mode == "routine":
@@ -276,7 +289,11 @@ def refresh(w):
             d = w.data[i]
             s = w.spec(k)
             n.inp = m
-            started = m >= s.min_m * q
+            local = fields.sample(w.field_state, n.pos)
+            score, cost_mul, eff_mul = fields.modifiers(k, local)
+            eligible = k != "immerse" or (R.growth and score > R.threshold)
+            started = eligible and m >= s.min_m * q
+            cost_q = max(R.floor, q * cost_mul) if local else q
             base = (
                 s.min_eff
                 + (s.max_eff - s.min_eff)
@@ -287,12 +304,12 @@ def refresh(w):
             dest = targets(w, n)
             projector = k in ("plan", "daydream")
             fixed = (
-                min(m, s.a * q + (T.phone_cost if d["phone"] else 0))
+                min(m, s.a * cost_q + (T.phone_cost if d["phone"] else 0))
                 if started
                 else 0.0
             )
             n.cost = (
-                min(m - fixed, s.b * base * (1 if projector else q))
+                min(m - fixed, s.b * base * (1 if projector else cost_q))
                 if dest or not projector
                 else 0.0
             )
@@ -310,7 +327,10 @@ def refresh(w):
             )
             n.eff = min(
                 T.eff_cap,
-                base * (1 + gain) * efficiency_factor(w, n, shower_count) ** stacks,
+                base
+                * (1 + gain)
+                * efficiency_factor(w, n, shower_count) ** stacks
+                * eff_mul,
             )
             paid = (
                 (n.cost + (fixed * T.calendar if d["gear"] == "calendar" else 0))
@@ -318,6 +338,14 @@ def refresh(w):
                 else 0.0
             )
             projected = min(T.projection_cap, paid * n.eff / base) if base else 0.0
+            real_paid = paid * min(1, max(0, real / n.inp)) if n.inp else 0
+            fake_paid = paid - real_paid
+            if local and R.protect_projection and base and fake_paid > 0:
+                ratio = n.eff / base
+                projected = min(
+                    T.projection_cap,
+                    real_paid * ratio + fake_paid * min(R.fake_ratio, ratio),
+                )
             if projected:
                 w.next_fake[i] = {j: projected / len(dest) for j in dest}
             m = max(0.0, m - fixed - n.cost)
@@ -339,6 +367,18 @@ def refresh(w):
             n.out = m
             w.ledger[i] = dict(
                 started=started,
+                eligible=eligible,
+                field_values=local,
+                field_score=score,
+                field_cost_mul=cost_mul,
+                field_eff_mul=eff_mul,
+                real_paid=real_paid,
+                fake_paid=fake_paid,
+                status=(
+                    "WAITING_FIELD"
+                    if not eligible
+                    else "RUNNING" if started else "WAITING_MOTIVATION"
+                ),
                 base=base,
                 fixed=fixed,
                 paid=paid,
@@ -359,8 +399,9 @@ def refresh(w):
                 w.food += n.eff * eat_factor(w, n, "vit_factor")
         h.out = m
     san, vit, strength, mood = w.attributes
-    w.san = san + w.outputs["sleep"] * w.spec("sleep").san_bonus
+    w.san = san + (w.sleep_support if w.adaptive else w.outputs["sleep"]) * w.spec("sleep").san_bonus
     w.radius = sqrt(w.san)
+    san_geometry.update(w)
     w.state = type_state(
         w,
         w.san,
@@ -405,7 +446,7 @@ def evolve(w, dt):
         )
         a[i] = max(
             0 if i else T.san_floor,
-            min(100 if i else T.san_cap, a[i] + (rate + w.noise[i]) * dt),
+            min(100 if i else T.san_cap, a[i] + (rate + w.noise[i]) * dt * (0.5 if w.adaptive and i==0 else 1)),
         )
 
 
@@ -484,8 +525,12 @@ def integrate(w, t, end):
             if n.kind == "refuse":
                 amount += T.refuse_regen * n.eff * dt
             n.hp = min(w.spec(n.kind).hp, n.hp + amount)
+    if w.adaptive:
+        w.sleep_support+=(w.outputs["sleep"]-w.sleep_support)*(1-exp(-dt/2))
     evolve(w, dt)
     accumulate(w, dt)
+    if w.field_state is not None and dt > 0:
+        fields.advance(w, dt*0.5)
 
 
 def periodic(w, t):
@@ -526,6 +571,8 @@ def objective(w, dt):
         if w.time + EPS >= w.reward_due:
             pool = sorted(set(CONFIG.endless.pool) & w.unlocked - w.granted)
             w.reward_due += CONFIG.endless.period
+            if not R.growth or w.field_state is None:
+                pool = [k for k in pool if k != "immerse"]
             if pool:
                 w.offer_id += 1
                 w.offer = tuple(w.rng["offer"].sample(pool, min(3, len(pool))))
@@ -566,6 +613,11 @@ def step(w):
     sanitize(w)
     w.tide(t, dt)
     refresh(w)
+    pending = {
+        i: motivation.bonus(row["field_score"], w.nodes[i].eff)
+        for i, row in w.ledger.items()
+        if w.nodes[i].kind == "immerse" and row["started"]
+    }
     proposals = w.next_fake
     integrate(w, w.time, t)
     if w.ended is not None:
@@ -575,7 +627,9 @@ def step(w):
         advance(w, e, t, dt)
     combat(w, t)
     periodic(w, t)
+    motivation.commit(w, pending)
     w.projections = proposals
+    san_geometry.advance(w)
     w.tick += 1
     sanitize(w)
     refresh(w)

@@ -57,6 +57,7 @@ def density(edges, obstacles):
 
 
 def severity(w, dt):
+    balanced = w.mode in ("routine", "lab03") and w.expansion
     values = {}
     edges = []
     for h in w.hubs:
@@ -69,17 +70,36 @@ def severity(w, dt):
         )
         q = load = decay = 0.0
         for n in chain:
+            if balanced and (
+                not n.eff or (n.kind == "play" and n.id not in w.authorized)
+            ):
+                continue
             if n.kind == "rest":
                 q *= T.rest_q
                 decay += T.rest_decay * (1 + n.eff)
             else:
                 q += 1
-                load += q
+                load += min(q, 4) if balanced else q
                 if n.kind == "sleep":
                     decay += T.sleep_decay * n.eff
         d = w.data[h.id]
-        d["fatigue"] = d["fatigue"] * exp(-decay * dt) + T.fatigue_rate * load * dt
-        values["fatigue", h.id] = max(0, d["fatigue"] - T.fatigue_safe)
+        if balanced:
+            # Exact integration of a bounded workload with passive recovery.
+            decay += 0.004
+            target = 0.5 * T.fatigue_rate * load / decay
+            d["fatigue"] = min(
+                1.5 * T.fatigue_safe,
+                target + (d["fatigue"] - target) * exp(-decay * dt),
+            )
+            excess = max(0, d["fatigue"] - T.fatigue_safe)
+            values["fatigue", h.id] = excess / (1 + excess)
+        else:
+            d["fatigue"] = d["fatigue"] * exp(-decay * dt) + T.fatigue_rate * load * dt
+            values["fatigue", h.id] = max(0, d["fatigue"] - T.fatigue_safe)
+    if balanced:
+        keys = [key for key in values if key[0] == "fatigue"]
+        # Share one pressure budget across all chains.
+        values["fatigue", 0] = min(1.2, sum(values.pop(key) for key in keys))
     values["doubt", 0] = max(
         0,
         sum(

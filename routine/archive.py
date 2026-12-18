@@ -25,7 +25,7 @@ GROUPS = (
     ("维持", ("eat", "sleep", "rest", "meditate")),
     ("防御", ("exercise", "play", "meditate", "study", "refuse", "accompany")),
     ("动力", ("eat", "plan", "daydream", "rest", "imagination")),
-    ("支持", ("read", "study", "accompany", "clean", "shower", "refuse")),
+    ("支持", ("read", "study", "accompany", "clean", "shower", "refuse", "immerse")),
 )
 TABS = (ACTIONS, EMOTIONS, GEAR)
 CHAPTERS = (("tutorial",), tuple(LEVELS))
@@ -504,6 +504,48 @@ def rows(a, n, detail):
                 if n.owner and d["previous"]
                 else "缓和未生效"
             )
+        if w.modern and w.field_state is not None:
+            from .content import FIELDS, RULES
+            from .fields import sample
+
+            vals = b.get("field_values") or sample(w.field_state, n.pos)
+            names = dict(
+                activation="激活",
+                attention="注意",
+                structure="结构",
+                orientation="取向",
+            )
+            if k == "immerse":
+                status = {
+                    "WAITING_FIELD": "场强不足",
+                    "WAITING_MOTIVATION": "动力不足",
+                    "RUNNING": "运行中",
+                }.get(b.get("status"), "未连接")
+                axis = max(vals, key=lambda a: abs(vals[a]))
+                lines.extend(
+                    [
+                        f"{status}   目标 +{w.motivation_bonus_by_node.get(i,0):.2%}",
+                        f"{names.get(axis,axis)} {vals[axis]:+.2f}   绝对值需 >{RULES.threshold:.2f}",
+                    ]
+                )
+            if detail:
+                spec = FIELDS["actions"].get(k, {})
+                lines.append(
+                    f"消耗系数 ×{b.get('field_cost_mul',1):.2f}  效率 ×{b.get('field_eff_mul',1):.2f}"
+                )
+                for axis, v in vals.items():
+                    prefer = spec.get("prefer", {}).get(axis, 0)
+                    emit = spec.get("emit", {}).get(axis, 0)
+                    sign = lambda x: "+" if x > 0 else "−" if x < 0 else "·"
+                    source = (
+                        "消解"
+                        if axis in spec.get("neutralize", {})
+                        else "激发" + sign(emit)
+                    )
+                    pref = "双向" if k == "immerse" else sign(prefer)
+                    lines.append(
+                        f"{names.get(axis,axis)} {v:+.2f}   偏好{pref}   {source}"
+                    )
         if detail:
             if k in ("clean", "read", "shower"):
                 lines.append(f"作用半径  {s.attack_range:g}")

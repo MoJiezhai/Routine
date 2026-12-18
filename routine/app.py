@@ -83,6 +83,8 @@ class App(View):
         )
         if not restored and self.w.modern and self.store:
             self.w.other_time = math.fsum(self.store.profile["runs"].values())
+        self.quit_warning = False
+        self.retry_sync_at = 0
         self.saved_tick = -1
         self.show_self = self.precise = False
         self.effects = []
@@ -147,7 +149,7 @@ class App(View):
         return {
             "INVALID_OFFER": "候选已失效，请重新选择",
             "COOLDOWN": "配件冷却中",
-            "RUN_NOT_GRANTED": "本局尚未获得此内容",
+            "RUN_NOT_GRANTED": "需在本局奖励中选择",
             "LOCKED_CONTENT": "尚未解锁",
             "LEVEL_FORBIDDEN": "本关不可用",
             "INCOMPATIBLE_ACCESSORY": "配件不适配",
@@ -193,6 +195,10 @@ class App(View):
             self.start(k)
             return
         if k in ("yes", "no"):
+            if self.modal == "victory" and self.notice == panels.WRITE_ERROR:
+                if panels.sync(self):
+                    self.saved_tick = self.w.tick
+                return
             cmd = self.modal
             self.modal = ""
             self.buttons = []
@@ -341,6 +347,14 @@ class App(View):
 
     def event(self, e):
         if e.type == pg.QUIT:
+            if (
+                self.s
+                and self.w.victory
+                and not self.quit_warning
+                and not panels.sync(self)
+            ):
+                self.quit_warning = True
+                return
             self.running = False
             return
         if e.type == pg.VIDEORESIZE:
@@ -489,8 +503,12 @@ class App(View):
                 if self.saved_tick != self.w.tick and (
                     self.w.ended is not None or self.w.tick % 100 == 0 or self.w.offer
                 ):
-                    panels.sync(self)
-                    self.saved_tick = self.w.tick
+                    if pg.time.get_ticks() >= self.retry_sync_at:
+                        if panels.sync(self):
+                            self.saved_tick = self.w.tick
+                            self.retry_sync_at = 0
+                        else:
+                            self.retry_sync_at = pg.time.get_ticks() + 1500
             if self.page == "equipment" and (
                 self.selected != self.equipment_id or self.selected not in self.w.nodes
             ):
@@ -503,10 +521,12 @@ class App(View):
                 self.modal = "victory" if self.w.victory else "failed"
             if self.source not in self.w.nodes:
                 self.source = 0
+            self.audio.viewport=tuple(self.camera)
             self.audio.frame(
                 self.w,
                 dt,
-                self.s.paused or bool(self.modal or self.page not in ("", "build", "equipment")),
+                self.s.paused
+                or bool(self.modal or self.page not in ("", "build", "equipment")),
             )
             self.cursor, events = self.w.stream.read(self.cursor)
             self.effects = [

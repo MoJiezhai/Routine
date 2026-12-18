@@ -15,20 +15,31 @@ def radius(scale, enemy=False):
     )
 
 
-def grid(s, rect, origin, scale, show_cells=False):
+def grid(s, rect, origin, scale, show_cells=False, overlay=False):
     fade = min(1, max(0.35 if show_cells else 0.08, (scale - 12) / 12))
     minor = pg.Color(C["background"]).lerp(pg.Color(C["grid"]), fade)
+    if overlay:
+        # A light additive grid keeps contrast over both neutral and saturated areas.
+        target = s
+        s = pg.Surface(rect.size)
+        origin = origin - pg.Vector2(rect.topleft)
+        dest = rect.topleft
+        rect = s.get_rect()
+        minor = (13, 16, 18) if not show_cells else (19, 23, 26)
     for axis, (lo, hi) in enumerate(((rect.left, rect.right), (rect.top, rect.bottom))):
         for i in range(
             ceil((lo - origin[axis]) / scale - 0.5),
             ceil((hi - origin[axis]) / scale - 0.5),
         ):
             z = round(origin[axis] + (i + 0.5) * scale)
-            col = C["major"] if i % 5 == 2 else minor
+            col = ((30, 36, 40) if overlay else C["major"]) if i % 5 == 2 else minor
             if axis:
                 D.line(s, col, (rect.left, z), (rect.right, z))
             else:
                 D.line(s, col, (z, rect.top), (z, rect.bottom))
+
+    if overlay:
+        target.blit(s, dest, special_flags=pg.BLEND_RGB_ADD)
 
 
 def phase(distance, length, loop):

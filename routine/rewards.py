@@ -35,6 +35,8 @@ def hint(a, k):
         return "适配  " + "、".join(
             "全部行为" if t == "action" else LABEL[t] for t in getattr(CONFIG.gear, k)
         )
+    if k == "immerse":
+        return f"强场生效 · {SPECS[k].cost:g} 能量"
     spec = SPECS.get(k) or getattr(a.cfg.action, k)
     return f"建造需要 {spec.cost:g} 能量"
 

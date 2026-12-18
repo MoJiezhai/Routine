@@ -2,6 +2,7 @@
 
 from collections import deque
 from math import dist, exp, tau
+from . import san_geometry as geo
 from .content import T, ENEMIES
 
 EPS = 1e-9
@@ -14,6 +15,8 @@ def spawn(w, k, t, pos=None, generation=0, owner=0):
     a = w.c.anger if k == "anger" else ENEMIES[k]
     r = w.rng["spawn"]
     s = w.c.spawn
+    if pos is None and w.geometry is not None:
+        pos = geo.outside(w, r, s, a.radius)
     if pos is None:
         pos = offset(
             w.center,
@@ -64,9 +67,7 @@ def choose(w, e):
     items = [n for n in w.nodes.values() if w.eligible(n)]
     if not items:
         return
-    items = [
-        n for n in items if not n.hub and dist(n.pos, w.center) > w.radius + EPS
-    ] or items
+    items = [n for n in items if not n.hub and not geo.contains(w, n.pos)] or items
     weights = [
         dist(n.pos, w.center) ** 2 * (T.refuse_weight if n.kind == "refuse" else 1)
         for n in items
@@ -142,9 +143,11 @@ def advance(w, e, t, dt):
             e.kind == "guilt" and w.ruins
         ):
             return
-        if dist(e.pos, w.center) > w.radius:
-            e.pos = move(e.pos, w.center, delta)
-        if dist(e.pos, w.center) <= w.radius + EPS:
+        if not geo.contains(w, e.pos):
+            # Clamp to the nearest boundary, so a fast step cannot skip a narrow island.
+            target = geo.nearest(w.geometry, e.pos) if w.geometry else w.center
+            e.pos = move(e.pos, target, delta)
+        if geo.contains(w, e.pos):
             e.entered = True
             choose(w, e)
         return

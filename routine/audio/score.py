@@ -27,6 +27,7 @@ class Intent:
     topology: tuple = ()
     production: float = 0
     radius: float = 0
+    ambience: float = 0
 
 
 @dataclass(frozen=True)
@@ -35,7 +36,13 @@ class AudioSnapshot:
     loops: tuple
 
 
-def observe(w):
+def observe(w, viewport=None):
+    ambience = 0
+    if viewport is not None and getattr(w, "field_state", None) is not None:
+        from ..fields import sample
+
+        values = sample(w.field_state, viewport)
+        ambience = sum(values.values()) / max(1, len(values))
     hubs = w.hubs
     loops = tuple(
         sorted(
@@ -70,6 +77,7 @@ def observe(w):
             tuple(x[:2] for x in loops),
             w.income,
             w.radius,
+            ambience,
         ),
         loops,
     )
@@ -81,6 +89,7 @@ class Director:
         self.hub = 0
         self.pressure = None
         self.projection = 0.0
+        self.ambience = 0.0
 
     def freeze(self, s, bar, elapsed):
         if isinstance(s, Intent):
@@ -95,8 +104,10 @@ class Director:
         tau = self.cfg["rise_s" if a.pressure > self.pressure else "fall_s"]
         self.pressure += (a.pressure - self.pressure) * (1 - exp(-elapsed / tau))
         self.projection += (a.projection - self.projection) * (1 - exp(-elapsed / 3))
+        self.ambience += (a.ambience - self.ambience) * (1 - exp(-elapsed / 3))
         return replace(
             a,
+            ambience=self.ambience,
             hub=self.hub,
             length=lengths.get(self.hub, 0),
             pressure=round(self.pressure, 3),
@@ -142,7 +153,7 @@ def compose(cfg, seed, bar, a, tails=None):
                 tick * 60 / (cfg["bpm"] * cfg["ppq"]),
                 key,
                 "music",
-                g,
+                g * (1 + a.ambience * (0.28 if k == "pad" else -0.15)),
                 rng.uniform(-0.24, 0.24),
                 tick,
                 priority,

@@ -284,7 +284,11 @@ class Engine:
 
     def frame(self, w, dt, paused):
         self.cursor, events = w.stream.read(self.cursor)
-        a = observe(w) if self.due(self.time + dt) else None
+        a = (
+            observe(w, getattr(self, "viewport", None))
+            if self.due(self.time + dt)
+            else None
+        )
         self.update(
             dt,
             a,

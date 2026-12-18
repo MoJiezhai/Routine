@@ -34,6 +34,8 @@ class Scene(NamedTuple):
     enemies: object
     edges: tuple
     committed: object
+    geometry: object = None
+    field_state: object = None
 
 
 def capture(w):
@@ -106,4 +108,6 @@ def capture(w):
         MappingProxyType(enemies),
         tuple(edges),
         MappingProxyType(dict(w.committed)),
+        getattr(w, "geometry", None),
+        getattr(w, "field_state", None),
     )

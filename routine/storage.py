@@ -1,5 +1,9 @@
 """Versioned JSON saves. No dynamic class lookup or executable payloads."""
 
+import numpy as np, base64
+from .content import RULES
+from .fields import AXES
+from .session import persistent
 import hashlib, json, os, tempfile, math
 from pathlib import Path
 from dataclasses import fields
@@ -14,6 +18,8 @@ def check(ok):
 
 
 def encode(x):
+    if isinstance(x, np.ndarray):
+        return {"grid": [list(x.shape), base64.b64encode(x.tobytes()).decode("ascii")]}
     if isinstance(x, dict):
         return {"map": [[k, encode(v)] for k, v in x.items()]}
     if isinstance(x, (tuple, set)):
@@ -35,6 +41,20 @@ def decode(x):
     if isinstance(x, dict):
         check(len(x) == 1)
         k, v = next(iter(x.items()))
+        if k == "grid":
+            shape, data = v
+            check(
+                len(shape) == 4
+                and shape[:2] == [2, len(AXES)]
+                and all(type(n) == int and n > 0 for n in shape)
+                and math.prod(shape) <= 16000000
+                and len(data) <= 171000000
+            )
+            a = np.frombuffer(
+                base64.b64decode(data, validate=True), dtype="<f8"
+            ).reshape(shape)
+            check(np.isfinite(a).all() and np.max(abs(a)) <= 1 and a[1].min() >= 0)
+            return a
         if k == "map":
             return {i: decode(a) for i, a in v}
         if k in ("set", "tuple"):
@@ -56,11 +76,9 @@ def checksum(x):
 def snapshot(w):
     from .session import digest
 
-    state = {
-        k: v for k, v in vars(w).items() if k not in ("c", "rng", "stream", "events")
-    }
+    state = persistent(w)
     return dict(
-        schema=3,
+        schema=4,
         base=fingerprint(w.c),
         content=HASH,
         state=encode(state),
@@ -73,16 +91,47 @@ def restore(payload, cfg):
     from .session import digest
 
     check(
-        payload["schema"] == 3
+        payload["schema"] == 4
         and payload["base"] == fingerprint(cfg)
         and payload["content"] == HASH
     )
     s = decode(payload["state"])
     check(s["mode"] in MODES and s["modern"])
-    w = World(s["seed"], s["mode"], cfg)
-    required = set(vars(w)) - {"c", "rng", "stream", "events"}
+    check(type(s["expansion"]) is bool)
+    w = World(s["seed"], s["mode"], cfg, expansion=s["expansion"])
+    check(
+        s["rules_hash"] == HASH
+        and s["adaptive"] is w.adaptive
+        and (s["field_state"] is None) == (w.field_state is None)
+    )
+    required = set(persistent(w))
     check(required <= s.keys() <= required | {"authorized", "offer", "victory"})
     vars(w).update(s)
+    if w.field_state is not None:
+        x, y, a = w.field_state
+        check(
+            type(x) == type(y) == int
+            and isinstance(a, np.ndarray)
+            and -a.shape[3] < x <= 0
+            and -a.shape[2] < y <= 0
+        )
+    check(
+        w.motivation_base == cfg.world.target_motivation > 0
+        and all(
+            i in w.nodes
+            and w.nodes[i].kind == "immerse"
+            and w.nodes[i].owner
+            and 0 < b <= RULES.max_bonus
+            for i, b in w.motivation_bonus_by_node.items()
+        )
+    )
+    check(
+        w.motivation_target
+        == w.motivation_base * (1 + math.fsum(w.motivation_bonus_by_node.values()))
+    )
+    from .san_geometry import update
+
+    update(w)
     rng = decode(payload["random"])
     check(rng.keys() == w.rng.keys())
     for k, r in w.rng.items():
@@ -224,7 +273,7 @@ class Store:
 
     def slot(self, i):
         check(type(i) == int and i in (1, 2, 3))
-        return self.root / f"slot-{i}.json"
+        return self.root / f"v041-slot-{i}.json"
 
     def save(self, i, w, run):
         path = self.slot(i)
@@ -243,6 +292,9 @@ class Store:
             )
             if w.mode in LEVELS:
                 w.unlocked = set(self.profile["unlocked"])
+            elif w.mode == "routine":
+                # Only future draws see later global unlocks. Keep the frozen offer.
+                w.unlocked.update(self.profile["unlocked"])
             return w, data["run"]
         except (
             KeyError,

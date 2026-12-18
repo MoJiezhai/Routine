@@ -3,6 +3,7 @@
 from pathlib import Path
 import json, math, time, platform
 from routine.world import World
+from routine.san_geometry import H
 from routine.storage import snapshot, restore
 from routine.session import digest
 from routine.content import FIRST, HASH
@@ -48,6 +49,13 @@ def trial(seed, mode, order, seconds):
         broken=w.broken_injury,
         kills=w.kills,
         fake_peak=peak,
+        target=w.motivation_target,
+        real=sum(h.real for h in w.hubs),
+        projected=sum(h.fake for h in w.hubs),
+        bonus=sum(w.motivation_bonus_by_node.values()),
+        mean_input=sum(n.inp for n in w.nodes.values()) / max(1, len(w.ledger)),
+        grid_cells=math.prod(w.field_state[2].shape[-2:]) if w.field_state else 0,
+        area_error=(abs(w.geometry.area - math.pi * w.san) if w.geometry else 0),
         live_peak=population,
         queue_peak=w.queue_peak,
         size=size,

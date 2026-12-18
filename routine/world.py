@@ -123,7 +123,9 @@ class World:
     victory = False
     offer = ()
 
-    def __init__(self, seed=123, mode="endless", cfg=None, unlocked=()):
+    def __init__(
+        self, seed=123, mode="endless", cfg=None, unlocked=(), *, expansion=True
+    ):
         self.c = c = cfg or load()
         self.seed = seed
         self.mode = mode
@@ -158,6 +160,7 @@ class World:
         self.lesson_injury = 0.0
         self.lesson_repaired = False
         if mode in game.MODES:
+            self.expansion = bool(expansion)
             game.init(self, unlocked)
         h = self.create("daily", self.center)
         h.real = h.base = c.world.target_motivation
@@ -191,7 +194,10 @@ class World:
         self.events.append((at, name, *args))
 
     def spec(self, k):
-        return (game.SPECS.get(k) if self.modern else None) or getattr(self.c.action, k)
+        spec = (game.SPECS.get(k) if self.modern else None) or getattr(self.c.action, k)
+        if self.mode in ("routine","lab03") and self.expansion and k in ("exercise","play","meditate","study"):
+            return spec._replace(attack_range=round(spec.attack_range*1.5,10))
+        return spec
 
     def create(self, k, pos):
         w = self.c.world
@@ -239,7 +245,7 @@ class World:
         for h in ds:
             h.base += -expm1(-dt / m.tau) * (
                 (
-                    self.c.world.target_motivation * shares[h.id]
+                    self.motivation_target * shares[h.id]
                     if shares
                     else self.c.world.target_motivation / len(ds)
                 )
@@ -267,7 +273,17 @@ class World:
 
     def refresh(self):
         if self.modern:
-            return game.refresh(self)
+            game.refresh(self)
+            if self.motivation_bonus_by_node:
+                game.motivation.commit(
+                    self,
+                    {
+                        i: b
+                        for i, b in self.motivation_bonus_by_node.items()
+                        if self.ledger.get(i, {}).get("started")
+                    },
+                )
+            return
         nodes = self.nodes
         groups = {}
         for i, (j, value) in sorted(list(self.committed.items())):
@@ -349,7 +365,7 @@ class World:
             return "SAN_OVERLOAD"
         if len(p) != 2 or not all(map(isfinite, p)):
             return "NONFINITE_POSITION"
-        if dist(p, self.center) > self.radius + EPS:
+        if not game.san_geometry.contains(self, p):
             return "OUTSIDE_SAN"
         r = self.c.world.hub_radius if k == "imagination" else self.spec(k).radius
         if any(

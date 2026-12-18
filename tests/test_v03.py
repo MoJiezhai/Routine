@@ -19,7 +19,7 @@ from routine.sources import density, severity
 
 
 def lab():
-    return World(123, "lab03")
+    return World(123, "lab03", expansion=False)
 
 
 def add(w, k, p, owner=1):
@@ -172,10 +172,13 @@ def test_empty_pool():
 
 @pytest.mark.parametrize("k", ACTIONS)
 def test_actions(k):
-    w = lab()
+    w = World(123, "lab03") if k == "immerse" else lab()
     a = add(w, k, (1, 0))
     run(w, 10)
-    assert 0 <= a.out and w.ledger[a.id]["started"]
+    if k == "immerse":
+        assert a.out == a.inp and w.ledger[a.id]["status"] == "WAITING_FIELD"
+    else:
+        assert 0 <= a.out and w.ledger[a.id]["started"]
     assert digest(w) == digest(restore(snapshot(w), w.c))
 
 

@@ -26,6 +26,7 @@ DESCRIPTIONS = dict(
             "保护同链新目标",
             "加快附近残骸消退",
             "缓和范围内减益",
+            "强场中运行，提高真实动力目标",
             "间歇强化，空场侵蚀",
             "消灭后原地分裂一代",
             "定期召唤焦虑",
@@ -72,12 +73,19 @@ def attach(app):
         app.notice = "进度文件不可读，请检查备份"
 
 
+WRITE_ERROR = "进度写入失败，请检查目录权限或磁盘空间后重试"
+
+
 def sync(a):
     if a.s and a.w.modern and a.store:
         try:
             rewards.committed(a, a.store.sync(a.w, a.run_id))
         except OSError:
-            a.notice = "写入失败，请检查存储目录"
+            a.notice = WRITE_ERROR
+            return False
+        if a.notice == WRITE_ERROR:
+            a.notice = ""
+    return True
 
 
 def dispatch(a, k):
@@ -179,12 +187,14 @@ def dispatch(a, k):
                     a.page = "confirm"
                     a.index = i
                     return True
-                sync(a)
+                if not sync(a):
+                    return True
                 a.store.save(i, a.w, a.run_id)
                 a.notice = f"已保存到槽位 {i}"
                 a.page = "slots"
             else:
-                sync(a)
+                if not sync(a):
+                    return True
                 w, run = a.store.load(i, a.cfg, op == "backup")
                 a.start(w.mode, w.seed, w, run)
                 a.s.pause(True)
