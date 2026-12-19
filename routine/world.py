@@ -127,6 +127,7 @@ class World:
         self, seed=123, mode="endless", cfg=None, unlocked=(), *, expansion=True
     ):
         self.c = c = cfg or load()
+        self.pte = None
         self.seed = seed
         self.mode = mode
         self.rng = {
@@ -166,6 +167,8 @@ class World:
         h.real = h.base = c.world.target_motivation
         self.daily(h, 0)
         self.refresh()
+        if self.pte:
+            self.pte.reveal(self)
 
     @property
     def time(self):
@@ -195,8 +198,12 @@ class World:
 
     def spec(self, k):
         spec = (game.SPECS.get(k) if self.modern else None) or getattr(self.c.action, k)
-        if self.mode in ("routine","lab03") and self.expansion and k in ("exercise","play","meditate","study"):
-            return spec._replace(attack_range=round(spec.attack_range*1.5,10))
+        if (
+            self.mode in ("routine", "lab03")
+            and self.expansion
+            and k in ("exercise", "play", "meditate", "study")
+        ):
+            return spec._replace(attack_range=round(spec.attack_range * 1.5, 10))
         return spec
 
     def create(self, k, pos):
@@ -368,6 +375,8 @@ class World:
         if not game.san_geometry.contains(self, p):
             return "OUTSIDE_SAN"
         r = self.c.world.hub_radius if k == "imagination" else self.spec(k).radius
+        if self.pte and not self.pte.free(tuple(p), r):
+            return "TERRAIN_BLOCKED"
         if any(
             dist(p, n.pos) + EPS < r + n.radius + self.c.world.placement_gap
             for d in (self.nodes, self.ruins)
@@ -408,7 +417,8 @@ class World:
             if b.owner:
                 return "ALREADY_OWNED"
             r = self.nodes[a.owner].chain
-            r.insert(0 if a.hub else r.index(i) + 1, j)
+            idx = 0 if a.hub else r.index(i) + 1
+            r.insert(idx, j)
             b.owner = a.owner
             if a.hub and len(r) == 1:
                 self.invalidate(a.id)
@@ -478,7 +488,8 @@ class World:
                 if a.target == i:
                     a.target = 0
         elif n.owner:
-            self.nodes[n.owner].chain.remove(i)
+            hub = self.nodes[n.owner]
+            hub.chain.remove(i)
         del self.nodes[i]
         if n.kind == "daily":
             self.balance(t)

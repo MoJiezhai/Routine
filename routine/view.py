@@ -3,7 +3,7 @@ from math import sin, cos, tau, dist, ceil
 from functools import lru_cache
 from .rendering import theme, shapes, PALETTE
 from .rendering.scene import capture
-from .rendering import tide
+from .rendering import tide, geography
 from .world import KINDS, ordered
 
 V = pg.Vector2
@@ -129,8 +129,10 @@ class View:
         try:
             self.base_layers(w)
             self.entities(w)
+            if w.read_auras:self.reading(w)
             self.feedback(w)
             self.preview(w)
+            if w.pte:geography.overlay(self,w)
             if (
                 not self.tool
                 and not self.source
@@ -150,7 +152,7 @@ class View:
             w.center,
             w.radius,
             w.geometry.key if w.geometry else None,
-            id(w.field_state),
+            id(w.field_state),w.pte,w.explored,getattr(self,'show_drift',True),w.time if w.pte else None,
             self.debug,
             tuple((n.id, n.pos, n.radius) for n in w.nodes.values()),
             w.edges,
@@ -205,6 +207,7 @@ class View:
                 )
         else:
             D.circle(surf, self.theme["surface"], center, radius)
+        if w.pte:geography.draw(self,w,False)
         if w.field_state is not None:
             field_layer.draw(self, w.field_state)
         tide.grid(
@@ -215,6 +218,7 @@ class View:
             self.tool in KINDS + ACTIONS,
             overlay=w.field_state is not None,
         )
+        if w.pte:geography.draw(self,w,True)
         if w.geometry:
             for points in loops:
                 D.aalines(surf, self.theme["boundary"], True, points)
@@ -240,6 +244,22 @@ class View:
             "center",
         )
 
+    def reading(self,w):
+        layer=pg.Surface(self.area.size,pg.SRCALPHA)
+        gold=(231,197,125)
+        for i,kind,bonus,until,radius,targets in w.read_auras:
+            center=self.xy(w.nodes[i].pos)-self.area.topleft
+            r=round(radius*self.scale)
+            pg.draw.circle(layer,(*gold,115),center,r,1)
+            for j in targets:
+                target=self.xy(w.nodes[j].pos)-self.area.topleft
+                ring=round(tide.radius(self.scale))+6
+                pg.draw.circle(layer,(*gold,205),target,ring,2)
+                phase=0 if self.low else w.time*1.7
+                for angle in (phase,phase+tau/2):
+                    pg.draw.circle(layer,(*gold,255),target+V(cos(angle),sin(angle))*ring,3)
+        self.screen.blit(layer,self.area)
+
     def network(self, w):
         # Ordered chain edges precede projections in the snapshot.
         routes = []
@@ -252,7 +272,8 @@ class View:
             if a.hub or fake:
                 loop = i
                 distance = 0.0
-            path = tide.path(a.pos, b.pos, obstacles)
+            path = (tuple(map(V,w.pte.ribbon(a.pos,b.pos,obstacles))) if w.pte and not fake
+                    else tide.path(a.pos,b.pos,obstacles))
             for index, (p, q) in enumerate(zip(path, path[1:])):
                 routes.append(
                     (
@@ -317,6 +338,9 @@ class View:
         i, j, m, fake = info
         title = f"{LABEL[w.nodes[i].kind]} #{i}  →  {LABEL[w.nodes[j].kind]} #{j}"
         value = f"{'投射' if fake else '真实'} Motivation   {m:.2f}"
+        if not fake and w.edge_values and (i,j) in w.edge_values:
+            sent,arrived=w.edge_values[i,j]
+            value=f"发送 {sent:.2f}   →   到达 {arrived:.2f}"
         rect = R(0, 0, max(font(14, True).size(s)[0] for s in (title, value)) + 24, 60)
         rect.bottomleft = (self.mouse[0] + 14, self.mouse[1] - 10)
         if rect.top < self.area.top:
@@ -1276,7 +1300,7 @@ class View:
         x = self.W * 0.095
         y = self.H * 0.49
         self.logo(x + 23, y - 210, 25)
-        self.text("日 常 防 线     /     DEMO   0.4.1", x + 64, y - 210, 16, TEAL, True)
+        self.text("日 常 防 线     /     DEMO   0.5-R2", x + 64, y - 210, 16, TEAL, True)
         self.text("ROUTINE", x - 5, y - 117, 78, INK, True)
         self.text("把日常连成循环，抵御来袭的情绪。", x, y - 34, 20, MUTED)
         self.button("chapters", (x, y + 8, 318, 53), "章节模式", True, 18)

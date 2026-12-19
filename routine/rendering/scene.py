@@ -36,9 +36,24 @@ class Scene(NamedTuple):
     committed: object
     geometry: object = None
     field_state: object = None
+    pte: object = None
+    explored: frozenset = frozenset()
+    edge_values: object = None
+    read_auras:tuple=()
 
 
 def capture(w):
+    from ..content import T
+    from math import dist
+    auras=[]
+    if getattr(w,"modern",False):
+        for reader in w.nodes.values():
+            if reader.kind!="read" or not reader.owner:continue
+            data=w.data[reader.id]
+            if data["until"]<=w.time or not data["selected"] or not data["previous"]:continue
+            radius=w.spec("read").attack_range
+            targets=tuple(n.id for n in w.nodes.values() if n.kind==data["selected"] and dist(reader.pos,n.pos)<=radius and w.ledger.get(n.id,{}).get("gain",0)>0 and n.eff>0)
+            auras.append((reader.id,data["selected"],T.read_gain*data["previous"],data["until"],radius,targets))
     edges = []
     for h in w.hubs:
         last = h
@@ -110,4 +125,8 @@ def capture(w):
         MappingProxyType(dict(w.committed)),
         getattr(w, "geometry", None),
         getattr(w, "field_state", None),
+        w.pte,
+        frozenset(getattr(w, "explored", ())),
+        MappingProxyType(dict(getattr(w, "edge_values", {}))),
+        tuple(auras),
     )

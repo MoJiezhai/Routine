@@ -38,11 +38,11 @@ def crossing(a, b, c, d):
 
 
 @lru_cache(32)
-def density(edges, obstacles):
+def density(edges, obstacles,pte=None):
     seg = []
     hits = set()
     for i, (a, b) in enumerate(edges):
-        points = path(a, b, obstacles)
+        points = pte.ribbon(a,b,obstacles) if pte else path(a,b,obstacles)
         for p, q in zip(points, points[1:]):
             for j, c, d in seg:
                 z = crossing(p, q, c, d)
@@ -108,7 +108,7 @@ def severity(w, dt):
         - T.doubt_safe,
     )
     values["confusion", 0] = density(
-        tuple(edges), tuple(n.pos for n in w.nodes.values())
+        tuple(edges), tuple(n.pos for n in w.nodes.values()),w.pte
     )
     return values
 

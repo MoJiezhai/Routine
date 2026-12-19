@@ -46,7 +46,10 @@ def known(a):
     if not a.store:
         return set()
     p = a.store.profile
-    return set(p["seen"]) | set(p["unlocked"])
+    result = set(p["seen"]) | set(p["unlocked"])
+    if getattr(a, "s", None) and a.w.mode == "routine":
+        result.update(a.store.discoveries(a.w))
+    return result
 
 
 def eligible(a):

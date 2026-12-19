@@ -1,6 +1,12 @@
-# ROUTINE 日常防线 · Windows Demo 0.4.1
+# ROUTINE 日常防线 · Windows Demo 0.5
 
-完整解压 ROUTINE-0.4.1-Windows-x64.zip，打开 ROUTINE-0.4.1 文件夹，双击 ROUTINE-0.4.1.exe。请保留同目录的 _internal、configs 和 assets。使用 Windows 简体中文字体，建议桌面可用区域至少 1000 × 680。无需安装 Python。首次游玩可选择「章节模式」→「序章 / 基础教程」。
+完整解压 ROUTINE-0.5-R2-Windows-x64.zip，打开 ROUTINE-0.5-R2 文件夹，双击 ROUTINE-0.5-R2.exe。请保留同目录的 _internal、configs 和 assets。使用 Windows 简体中文字体，建议桌面可用区域至少 1000 × 680。无需安装 Python。首次游玩可选择「章节模式」→「序章 / 基础教程」。
+
+## 0.5 心灵地理
+
+无尽构筑与 lab03 启用种子地形。流带自动绕行或跨越断裂，动力按流带中心线分段累计长度，绕行、穿墙及潮汐损耗均沿实际路线计算。缩放和动画不改变结算。阅读光环以金色圆圈显示范围，金环标识受益节点，隔板衰减动力，投射可跨越二者。悬停流带查看发送和到达值。盆地减缓衰减并汇流，荒原加速衰减，敏化带加快响应。暖色潮汐提升效率，冷色潮汐降低效率，强冷潮会造成伤害。两种潮汐都会影响传输。
+
+G 切换向量场箭头，场域颜色与等势线保留。暖潮呈玫红断续波纹，冷潮呈青碧斜纹。无尽模式解锁的行为、配件和遇到的 Emotion 会收入图鉴。点击或拖动右下角小地图移动镜头。探索由 SAN 推进。章节、序章沿用原规则。永久进度保留，局内存档使用 v05r2 独立槽位，旧存档和回放请使用原版本。地形参数见 configs/terrain.toml。运行 python lab_v05.py 生成 reports/v05 中的固定场景和性能报告。
 
 ## 0.4.1 场域与扩张
 
@@ -94,4 +100,4 @@
 
 美术场景有 gallery、network、combat、dense、interaction、self、overload 和 mixer。音频场景有 gallery、rhythm、harmony、network、stinger、collapse、dense 和 transition。实验室使用合成夹具。音频离线导出包含立体声 WAV、音符和小节元数据。
 
-lab.py 支持 --seed、--scenario、--config 和 --out。重放要求同版本、同配置。build.ps1 将重新生成 dist/ROUTINE-0.4.1 与压缩包，修改过的发布配置请先备份。
+lab.py 支持 --seed、--scenario、--config 和 --out。重放要求同版本、同配置。build.ps1 将重新生成 dist/ROUTINE-0.5-R2 与压缩包，修改过的发布配置请先备份。

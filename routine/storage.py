@@ -78,7 +78,7 @@ def snapshot(w):
 
     state = persistent(w)
     return dict(
-        schema=4,
+        schema=5,
         base=fingerprint(w.c),
         content=HASH,
         state=encode(state),
@@ -91,7 +91,7 @@ def restore(payload, cfg):
     from .session import digest
 
     check(
-        payload["schema"] == 4
+        payload["schema"] == 5
         and payload["base"] == fingerprint(cfg)
         and payload["content"] == HASH
     )
@@ -106,14 +106,36 @@ def restore(payload, cfg):
     )
     required = set(persistent(w))
     check(required <= s.keys() <= required | {"authorized", "offer", "victory"})
+    if w.pte:
+        check(
+            s["generator_version"] == w.generator_version
+            and type(s["explored"]) is set
+            and all(
+                type(p) is tuple
+                and len(p) == 2
+                and all(type(v) is int and abs(v) < 1000000 for v in p)
+                for p in s["explored"]
+            )
+        )
+        check(type(s["dormant"]) is list and len(s["dormant"]) <= 48)
+        check(
+            all(
+                type(t) == type(x) == type(y) == int
+                and 0 <= t <= s["tick"]
+                and max(abs(x), abs(y)) < 4000000
+                and isinstance(a, np.ndarray)
+                for t, x, y, a in s["dormant"]
+            )
+        )
+        check(sum(a.nbytes for _, _, _, a in s["dormant"]) <= 4000000)
     vars(w).update(s)
     if w.field_state is not None:
         x, y, a = w.field_state
         check(
             type(x) == type(y) == int
             and isinstance(a, np.ndarray)
-            and -a.shape[3] < x <= 0
-            and -a.shape[2] < y <= 0
+            and abs(x) < 4000000
+            and abs(y) < 4000000
         )
     check(
         w.motivation_base == cfg.world.target_motivation > 0
@@ -190,6 +212,18 @@ def restore(payload, cfg):
         and set(w.offer) <= ITEMS - w.granted
         and bool(w.offer) == (w.phase == "reward")
     )
+    if w.pte:
+        for hub in w.hubs:
+            prev = hub
+            for i in hub.chain:
+                n = w.nodes[i]
+                w.edge_values[prev.id, i] = (prev.h if prev.hub else prev.out, n.inp)
+                prev = n
+            if hub.chain and hub.kind == "daily":
+                w.edge_values[prev.id, hub.id] = (
+                    prev.out,
+                    prev.out * w.pte.transmit(prev.pos, hub.pos, w.time, tuple(n.pos for n in w.nodes.values())),
+                )
     return w
 
 
@@ -245,6 +279,12 @@ class Store:
                 self.profile["schema"] == 3 and set(self.profile["unlocked"]) <= ITEMS
             )
 
+    @staticmethod
+    def discoveries(w):
+        if w.mode != "routine":
+            return w.seen
+        return w.seen | w.granted | w.unlocked | {e.kind for e in w.enemies.values()}
+
     def sync(self, w, run):
         p = self.profile
         runs = dict(p["runs"])
@@ -262,7 +302,7 @@ class Store:
             runs=runs,
             cleared=sorted(cleared),
             unlocked=sorted(unlocked),
-            seen=sorted(set(p["seen"]) | w.seen),
+            seen=sorted(set(p["seen"]) | self.discoveries(w)),
         )
         if new != p:
             write(self.path, new)
@@ -273,7 +313,7 @@ class Store:
 
     def slot(self, i):
         check(type(i) == int and i in (1, 2, 3))
-        return self.root / f"v041-slot-{i}.json"
+        return self.root / f"v05r2-slot-{i}.json"
 
     def save(self, i, w, run):
         path = self.slot(i)

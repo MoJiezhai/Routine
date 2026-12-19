@@ -114,6 +114,9 @@ class App(View):
         self.down = None
         self.debug = False
         self.visual_time = 0.0
+        self.show_drift=True
+        self.overview=None
+        self.map_drag=False
         self.camera = V(0, 0)
         self.scale = min(self.cfg.world.pixels_per_unit, self.area.h / 10)
 
@@ -154,6 +157,7 @@ class App(View):
             "LEVEL_FORBIDDEN": "本关不可用",
             "INCOMPATIBLE_ACCESSORY": "配件不适配",
             "SAN_OVERLOAD": "理智容量不足，请闭合或拆除想象",
+            "TERRAIN_BLOCKED":"地形阻挡，无法建造或连接",
             "OUTSIDE_SAN": "超出理智圈",
             "COLLISION": "位置被占用",
             "INSUFFICIENT_ENERGY": "能量不足，接入进食可持续生产",
@@ -443,6 +447,19 @@ class App(View):
                         self.action(key)
                         break
             return
+        if self.s and self.w.pte:
+            if e.type==pg.KEYDOWN and e.key==pg.K_g:
+                self.show_drift=not self.show_drift
+                return
+            if self.overview:
+                rect,z=self.overview
+                if e.type==pg.MOUSEBUTTONDOWN and e.button==1 and rect.collidepoint(e.pos):
+                    self.map_drag=True
+                if self.map_drag:
+                    if e.type==pg.MOUSEBUTTONUP and e.button==1:self.map_drag=False
+                    if hasattr(e,"pos") and rect.collidepoint(e.pos):
+                        self.camera=V((e.pos[0]-rect.centerx)/z,(rect.centery-e.pos[1])/z)
+                    return
         if e.type == pg.MOUSEBUTTONDOWN and e.button == 1:
             self.press(e.pos)
             return
@@ -500,7 +517,11 @@ class App(View):
             if self.w.modern:
                 if self.w.offer and self.page in ("", "build", "equipment"):
                     rewards.begin(self)
-                if self.saved_tick != self.w.tick and (
+                new_entry = (
+                    self.store and self.w.mode == "routine"
+                    and not self.store.discoveries(self.w).issubset(self.store.profile["seen"])
+                )
+                if new_entry or self.saved_tick != self.w.tick and (
                     self.w.ended is not None or self.w.tick % 100 == 0 or self.w.offer
                 ):
                     if pg.time.get_ticks() >= self.retry_sync_at:

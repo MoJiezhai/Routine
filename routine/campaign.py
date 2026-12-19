@@ -15,11 +15,18 @@ def init(w, unlocked):
     w.modern = True
     w.rules_hash = HASH
     active = w.mode in ("routine", "lab03") and w.expansion
+    from .terrain import Terrain, C
+
+    w.pte = Terrain(w.seed) if active else None
+    if active:
+        w.explored = set()
+        w.dormant = []
+        w.generator_version = C.version
     w.field_state = fields.make_state(w.seed) if active and R.fields else None
     w.adaptive = active and R.geometry
     w.geometry = None
-    w.san_sources=()
-    w.sleep_support=0.0
+    w.san_sources = ()
+    w.sleep_support = 0.0
     w.motivation_base = w.motivation_target = float(w.c.world.target_motivation)
     w.motivation_bonus_by_node = {}
     w.other_time = 0.0
@@ -256,6 +263,10 @@ def efficiency_factor(w, n, shower_count):
 
 
 def refresh(w):
+    from .terrain import C
+
+    w.edge_values = {}
+    obstacles = tuple(n.pos for n in w.nodes.values()) if w.pte else ()
     """Rebuild only transient outputs. Never draw random numbers or commit."""
     nodes = list(w.nodes.values())
     if nodes:
@@ -283,13 +294,20 @@ def refresh(w):
         real = h.real
         shared = T.rest_cap
         q = T.habit_min + (1 - T.habit_min) * exp(-T.habit_rate * w.data[h.id]["habit"])
+        prev = h
         for i in h.chain:
             n = w.nodes[i]
             k = n.kind
             d = w.data[i]
             s = w.spec(k)
+            if w.pte:
+                eta = w.pte.transmit(prev.pos, n.pos, w.time, obstacles)
+                w.edge_values[prev.id, i] = (m, m * eta)
+                m *= eta
+                real *= eta
+                prev = n
             n.inp = m
-            local = fields.sample(w.field_state, n.pos)
+            local = fields.sample(w.field_state, n.pos, pte=w.pte)
             score, cost_mul, eff_mul = fields.modifiers(k, local)
             eligible = k != "immerse" or (R.growth and score > R.threshold)
             started = eligible and m >= s.min_m * q
@@ -330,7 +348,12 @@ def refresh(w):
                 base
                 * (1 + gain)
                 * efficiency_factor(w, n, shower_count) ** stacks
-                * eff_mul,
+                * eff_mul
+                * (
+                    1 + C.eff_gain * max(-1, min(1, w.pte.tide(n.pos, w.time)))
+                    if w.pte
+                    else 1
+                ),
             )
             paid = (
                 (n.cost + (fixed * T.calendar if d["gear"] == "calendar" else 0))
@@ -397,9 +420,17 @@ def refresh(w):
                     s.energy_per_second * n.eff * eat_factor(w, n, "energy_factor")
                 )
                 w.food += n.eff * eat_factor(w, n, "vit_factor")
+        if w.pte and h.chain and h.kind == "daily":
+            eta = w.pte.transmit(prev.pos, h.pos, w.time, obstacles)
+            w.edge_values[prev.id, h.id] = (m, m * eta)
+            w.ledger[prev.id]["return_real"] = real * eta
         h.out = m
     san, vit, strength, mood = w.attributes
-    w.san = san + (w.sleep_support if w.adaptive else w.outputs["sleep"]) * w.spec("sleep").san_bonus
+    w.san = (
+        san
+        + (w.sleep_support if w.adaptive else w.outputs["sleep"])
+        * w.spec("sleep").san_bonus
+    )
     w.radius = sqrt(w.san)
     san_geometry.update(w)
     w.state = type_state(
@@ -446,7 +477,10 @@ def evolve(w, dt):
         )
         a[i] = max(
             0 if i else T.san_floor,
-            min(100 if i else T.san_cap, a[i] + (rate + w.noise[i]) * dt * (0.5 if w.adaptive and i==0 else 1)),
+            min(
+                100 if i else T.san_cap,
+                a[i] + (rate + w.noise[i]) * dt * (0.5 if w.adaptive and i == 0 else 1),
+            ),
         )
 
 
@@ -511,7 +545,13 @@ def integrate(w, t, end):
             if d["gear"] == "habit" and n.chain:
                 d["habit"] += dt
             if d["gear"] == "reserve":
-                surplus = w.ledger[n.chain[-1]]["real_out"] if n.chain else n.real
+                surplus = (
+                    w.ledger[n.chain[-1]].get(
+                        "return_real", w.ledger[n.chain[-1]]["real_out"]
+                    )
+                    if n.chain
+                    else n.real
+                )
                 d["reserve"] = max(
                     T.reserve_min,
                     min(
@@ -526,11 +566,11 @@ def integrate(w, t, end):
                 amount += T.refuse_regen * n.eff * dt
             n.hp = min(w.spec(n.kind).hp, n.hp + amount)
     if w.adaptive:
-        w.sleep_support+=(w.outputs["sleep"]-w.sleep_support)*(1-exp(-dt/2))
+        w.sleep_support += (w.outputs["sleep"] - w.sleep_support) * (1 - exp(-dt / 2))
     evolve(w, dt)
     accumulate(w, dt)
     if w.field_state is not None and dt > 0:
-        fields.advance(w, dt*0.5)
+        fields.advance(w, dt * 0.5)
 
 
 def periodic(w, t):
@@ -626,6 +666,15 @@ def step(w):
     for e in list(w.enemies.values()):
         advance(w, e, t, dt)
     combat(w, t)
+    if w.pte:
+        from .terrain import C
+        from .encounters import damage
+
+        for node in list(w.nodes.values()):
+            if not node.hub:
+                depth = max(0, -w.pte.tide(node.pos, t) - C.threshold)
+                if depth:
+                    damage(w, 0, node.id, C.damage_rate * depth**2 * dt, t)
     periodic(w, t)
     motivation.commit(w, pending)
     w.projections = proposals
@@ -633,4 +682,6 @@ def step(w):
     w.tick += 1
     sanitize(w)
     refresh(w)
+    if w.pte:
+        w.pte.reveal(w)
     objective(w, dt)

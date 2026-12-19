@@ -37,6 +37,21 @@ def spawn(w, k, t, pos=None, generation=0, owner=0):
         a.radius * size**0.5,
         kind=k,
     )
+    if w.pte:
+        retry = w.pte.rng("spawn", e.id)
+        for attempt in range(48):
+            entry = geo.nearest(w.geometry, e.pos) if w.geometry else w.center
+            if w.pte.clear(e.pos, entry, e.radius, k) and (
+                attempt == 0 or not geo.contains(w, e.pos)
+            ):
+                break
+            e.pos = (
+                geo.outside(w, retry, s, e.radius)
+                if w.geometry
+                else offset(w.center, w.radius + s.padding_min, attempt * 2.39996)
+            )
+        else:
+            return None
     w.enemies[e.id] = e
     w.foes[e.id] = dict(
         generation=generation, owner=owner, max_hp=hp, path=(), next_plan=0, lock=0
@@ -57,14 +72,42 @@ def stats(w, e, t):
     return e.speed * f * sprint, e.damage * f * bonus, e.interval / f
 
 
+def route(w, e, b):
+    meta = w.foes[e.id]
+    path = meta.get("route", ())
+    if path and path[-1] == b and w.pte.clear(e.pos, path[0], e.radius, e.kind):
+        return path
+    return w.pte.path(e.pos, b, e.radius, e.kind)
+
+
+def walk(w, e, b, delta, stop=0):
+    from .world import move
+
+    if not w.pte:
+        return move(e.pos, b, delta, stop)
+    path = route(w, e, b)
+    if not path:
+        return e.pos
+    p = move(e.pos, path[0], delta, stop if len(path) == 1 else 0)
+    w.foes[e.id]["route"] = path[1:] if p == path[0] else path
+    return p
+
+
 def choose(w, e):
-    if e.kind == "guilt" and w.ruins:
-        e.target = min(w.ruins, key=lambda i: (dist(e.pos, w.ruins[i].pos), i))
+    def valid(n):
+        return not w.pte or bool(route(w, e, n.pos))
+
+    if e.kind == "guilt" and (ruins := [i for i, n in w.ruins.items() if valid(n)]):
+        e.target = min(ruins, key=lambda i: (dist(e.pos, w.ruins[i].pos), i))
         return
-    if e.target in w.nodes and w.eligible(w.nodes[e.target]):
+    if (
+        e.target in w.nodes
+        and w.eligible(w.nodes[e.target])
+        and valid(w.nodes[e.target])
+    ):
         return
     e.target = 0
-    items = [n for n in w.nodes.values() if w.eligible(n)]
+    items = [n for n in w.nodes.values() if w.eligible(n) and valid(n)]
     if not items:
         return
     items = [n for n in items if not n.hub and not geo.contains(w, n.pos)] or items
@@ -77,7 +120,7 @@ def choose(w, e):
     guards = [
         n
         for n in w.nodes.values()
-        if n.kind == "accompany" and n.eff and n.owner == target.owner
+        if n.kind == "accompany" and n.eff and n.owner == target.owner and valid(n)
     ]
     e.target = min(guards, key=lambda n: n.id, default=target).id
 
@@ -146,7 +189,9 @@ def advance(w, e, t, dt):
         if not geo.contains(w, e.pos):
             # Clamp to the nearest boundary, so a fast step cannot skip a narrow island.
             target = geo.nearest(w.geometry, e.pos) if w.geometry else w.center
-            e.pos = move(e.pos, target, delta)
+            if w.pte and not route(w, e, target):
+                target = w.center
+            e.pos = walk(w, e, target, delta)
         if geo.contains(w, e.pos):
             e.entered = True
             choose(w, e)
@@ -154,10 +199,14 @@ def advance(w, e, t, dt):
     choose(w, e)
     if e.target:
         b = (w.nodes.get(e.target) or w.ruins[e.target]).pos
-        if dist(e.pos, b) <= reach(w, e):
+        if dist(e.pos, b) <= reach(w, e) and (
+            not w.pte or w.pte.clear(e.pos, b, e.radius, e.kind)
+        ):
             return
         p = waypoint(w, e, b, t) if e.kind == "avoidance" else b
-        e.pos = move(e.pos, p, delta, reach(w, e) if p == b else 0)
+        if w.pte and not route(w, e, p):
+            p = b
+        e.pos = walk(w, e, p, delta, reach(w, e) if p == b else 0)
 
 
 def defeat(w, e, t, source):
@@ -195,7 +244,7 @@ def damage(w, source, target, amount, t):
         n.hp -= loss
         a = w.nodes.get(i) or w.enemies.get(i)
         enemy = j in w.enemies
-        p = a.pos if a else w.ruins[i].pos
+        p = a.pos if a else w.ruins[i].pos if i else (n.pos[0], n.pos[1] + 0.45)
         w.event(
             t,
             "hit" if enemy else "strike",
@@ -220,7 +269,7 @@ def damage(w, source, target, amount, t):
         else:
             d = w.data[j]
             d["last"] = t
-            if d["gear"] == "mirror":
+            if i and d["gear"] == "mirror":
                 q.append((j, i, loss * T.mirror))
             if a and a.kind == "distraction" and not n.hub and n.owner:
                 w.absorb.setdefault(i, {})[j] = t + T.drain_duration
@@ -262,7 +311,9 @@ def combat(w, t):
         if not e.target or e.ready > t + EPS:
             continue
         n = w.nodes.get(e.target) or w.ruins[e.target]
-        if dist(e.pos, n.pos) > reach(w, e) + EPS:
+        if dist(e.pos, n.pos) > reach(w, e) + EPS or (
+            w.pte and not w.pte.clear(e.pos, n.pos, e.radius, e.kind)
+        ):
             continue
         _, value, cd = stats(w, e, t)
         e.ready = t + cd

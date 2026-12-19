@@ -72,4 +72,5 @@ def validate(data):
 
 
 def fingerprint(cfg):
-    return hashlib.sha256(json.dumps(cfg, separators=(",", ":")).encode()).hexdigest()
+    from .content import HASH
+    return hashlib.sha256(json.dumps([cfg,HASH], separators=(",", ":")).encode()).hexdigest()

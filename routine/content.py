@@ -304,12 +304,43 @@ FIELDS = validate_fields(
 RULES = freeze(FIELDS["rules"])
 
 
+TERRAIN = tomllib.loads((ROOT / "configs/terrain.toml").read_text("utf8"))
+
+
+def validate_terrain(d):
+    limits = dict(
+        length_loss=1,
+        wall_loss=2,
+        tide_loss=1,
+        eff_gain=0.9,
+        damage_rate=100,
+        threshold=1,
+        permeability=1,
+    )
+    if (
+        set(d) != set(limits) | {"version", "cross_abyss", "cross_wall", "net_loss"}
+        or type(d["version"]) is not int
+        or d["version"] != 2
+        or type(d["net_loss"]) is not bool
+        or any(
+            type(d[k]) not in (int, float) or not 0 <= d[k] <= cap
+            for k, cap in limits.items()
+        )
+        or any(
+            type(d[k]) is not list or not set(d[k]) <= set(EMOTIONS)
+            for k in ("cross_wall", "cross_abyss")
+        )
+    ):
+        raise ValueError("terrain configuration")
+    return freeze(d)
+
+
 def load(path=PATH):
     d = tomllib.loads(path.read_text("utf-8-sig"))
     return (
         validate(d),
         hashlib.sha256(
-            json.dumps([d, FIELDS], sort_keys=True, allow_nan=False).encode()
+            json.dumps([d, FIELDS, TERRAIN, "ribbon-length-v1"], sort_keys=True, allow_nan=False).encode()
         ).hexdigest(),
     )
 
@@ -321,3 +352,5 @@ T = CONFIG.tuning
 SPECS = {k: Action(*v) for k, v in CONFIG.action._asdict().items()}
 ENEMIES = {k: EnemySpec(*v) for k, v in CONFIG.emotion._asdict().items()}
 MODES = (*LEVELS, "routine", "lab03")
+
+PTE = validate_terrain(TERRAIN)

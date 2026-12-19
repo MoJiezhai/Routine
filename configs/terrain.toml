@@ -1,0 +1,11 @@
+version = 2
+length_loss = 0.008
+wall_loss = 0.22
+tide_loss = 0.06
+net_loss = true
+eff_gain = 0.28
+damage_rate = 12.0
+threshold = 0.8
+permeability = 0.25
+cross_abyss = ["confusion"]
+cross_wall = ["confusion", "impulse"]
