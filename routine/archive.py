@@ -270,6 +270,10 @@ def card(a, i, r, seen):
 
 
 def catalog(a):
+    from .codex import catalog as draw
+    draw(a)
+
+def legacy_catalog(a):
     x, y, w, h = frame(a, "心智档案", "日常防线    /    图鉴")
     seen = known(a)
     keys = TABS[a.tab]
@@ -636,7 +640,13 @@ def inspector(a, n, x, y):
         a.button("close", (x + 117, end, 102, 33), "闭合成日常", size=14)
     top = y + (88 if node else 58)
     data = []
-    for line in rows(a, n, detail):
+    lines=list(rows(a,n,detail))
+    if node and w.pte:
+        from .space import inspect
+        sample=inspect(w,n.pos)
+        if sample:
+            lines.extend((sample[0]+" · "+sample[2],sample[3],sample[4]))
+    for line in lines:
         # Keep numeric values, units and punctuation together.
         import re
 

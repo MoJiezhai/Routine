@@ -110,11 +110,11 @@ class App(View):
         self.modal = self.tool = self.note = ""
         self.pan = None
         self.buttons = []
+        self.space_cell=None
         self.until = self.selected = self.source = 0
         self.down = None
         self.debug = False
         self.visual_time = 0.0
-        self.show_drift=True
         self.overview=None
         self.map_drag=False
         self.camera = V(0, 0)
@@ -311,6 +311,7 @@ class App(View):
             return
         if not self.s or self.modal or not self.area.collidepoint(p):
             return
+        self.space_cell=None
         i = self.hit(p)
         if self.tool in KINDS or self.tool in ACTIONS:
             if self.do("place", self.tool, self.cell(p)):
@@ -318,6 +319,10 @@ class App(View):
                 self.cancel()
             return
         if not i:
+            from .space import known
+            point=self.cell(p)
+            if not self.tool and not self.source and known(self.w,self.worldpos(p)) and known(self.w,point):
+                self.space_cell=point
             self.selected = 0
             self.cancel()
             return
@@ -396,6 +401,10 @@ class App(View):
             self.action("pause")
             return
         if self.page:
+            if self.page=="catalog" and e.type==pg.MOUSEWHEEL and getattr(self,"body_rect",None) and self.body_rect.collidepoint(self.mouse):
+                self.body_offset=max(0,min(self.body_limit,self.body_offset-48*e.y))
+                self.buttons=[]
+                return
             if e.type == pg.KEYDOWN and e.key == pg.K_ESCAPE:
                 self.action("dismiss")
                 return
@@ -426,7 +435,7 @@ class App(View):
                 pg.K_SPACE,
                 pg.K_HOME,
                 pg.K_m,
-                pg.K_f,
+                pg.K_f,pg.K_g,
             ):
                 self.action("dismiss")
         if (
@@ -449,7 +458,7 @@ class App(View):
             return
         if self.s and self.w.pte:
             if e.type==pg.KEYDOWN and e.key==pg.K_g:
-                self.show_drift=not self.show_drift
+                self.prefs.save(display=(self.prefs.display+1)%4)
                 return
             if self.overview:
                 rect,z=self.overview
@@ -487,6 +496,7 @@ class App(View):
         if e.type == pg.KEYDOWN:
             if e.key == pg.K_ESCAPE:
                 self.cancel()
+                self.space_cell=None
                 self.selected = 0
             keys = {
                 pg.K_F4: "sound",

@@ -16,6 +16,7 @@ class Preferences:
         ) / "ui_preferences.json"
         self.slots = KINDS
         self.mode = "compact"
+        self.display = 0
         self.warning = ""
         self.future = False
         try:
@@ -36,14 +37,16 @@ class Preferences:
             ):
                 raise ValueError
             self.slots, self.mode = tuple(keys), mode
+            if type(obj.get("display")) is int and obj["display"] in range(4):self.display=obj["display"]
         except FileNotFoundError:
             pass
         except (ValueError, KeyError, TypeError, OSError):
             self.warning = "无法读取偏好，已恢复默认显示"
 
-    def save(self, slots=None, mode=None):
+    def save(self, slots=None, mode=None, display=None):
         new = (slots or self.slots, mode or self.mode)
-        if new == (self.slots, self.mode):
+        if display is not None:self.display=display
+        elif new == (self.slots, self.mode):
             return
         self.slots, self.mode = new
         if self.future:
@@ -55,7 +58,7 @@ class Preferences:
                     dict(
                         schema_version=1,
                         quick_slots=self.slots,
-                        inspector_mode=self.mode,
+                        inspector_mode=self.mode,display=self.display,
                     )
                 ).encode(),
             )

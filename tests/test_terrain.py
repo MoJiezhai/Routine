@@ -62,12 +62,15 @@ def test_abyss_and_projection():
     assert p.at(x * 8, 0) == 1
     assert w.command("place", "plan", (1, 0)) == "OK"
     assert w.command("place", "imagination", (2, 0)) == "OK"
-    while not p.free((x,0),.45):x+=1
-    w.nodes[2].pos=(x,0)
-    assert w.command("insert",1,2)=="OK"
-    assert w.nodes[2].inp>0
-    assert w.edge_values[1,2][1]==w.nodes[1].h*p.transmit((0,0),(x,0),w.time,tuple(n.pos for n in w.nodes.values()))
-    assert restore(snapshot(w),w.c).nodes[2].owner==1
+    while not p.free((x, 0), 0.45):
+        x += 1
+    w.nodes[2].pos = (x, 0)
+    assert w.command("insert", 1, 2) == "OK"
+    assert w.nodes[2].inp > 0
+    assert w.edge_values[1, 2][1] == w.nodes[1].h * p.transmit(
+        (0, 0), (x, 0), w.time, (), w.routes[1, 2]
+    )
+    assert restore(snapshot(w), w.c).nodes[2].owner == 1
     assert w.command("project", 2, 3) == "OK"
 
 
@@ -86,16 +89,18 @@ def test_faces_and_tide():
 def test_ribbon_length_and_return(monkeypatch):
     from math import dist, exp
     from routine.content import PTE
+
     w = World(3, "lab03")
     for kind, pos in (("read", (3, 0)), ("study", (1, 0))):
         assert w.command("place", kind, pos) == "OK"
     monkeypatch.setattr(w.pte, "water", lambda *_: np.zeros((2, 64, 64)))
     assert w.command("insert", 1, 2) == "OK"
     a, b = w.nodes[1].pos, w.nodes[2].pos
-    route = w.pte.ribbon(a, b, tuple(n.pos for n in w.nodes.values()))
-    length = sum(dist(p, q) for p, q in zip(route, route[1:]))
-    assert length > dist(a, b)
+    assert w.routes[1, 2] != w.routes[2, 1][::-1]
     for edge in [(1, 2), (2, 1)]:
+        route = w.routes[edge]
+        length = sum(dist(p, q) for p, q in zip(route, route[1:]))
+        assert length > dist(a, b)
         sent, received = w.edge_values[edge]
         assert sent > 0
         assert received == pytest.approx(sent * exp(-PTE.length_loss * length))
@@ -105,6 +110,7 @@ def test_ribbon_length_and_return(monkeypatch):
 def test_endless_catalog(tmp_path):
     from routine.storage import Store
     from routine.encounters import spawn
+
     w = World(3, "routine")
     w.granted.update({"read", "habit"})
     spawn(w, "anger", 0)

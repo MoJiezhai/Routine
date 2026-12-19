@@ -216,8 +216,8 @@ class Terrain:
                     if cost<score:best,score=route,cost
         return best
 
-    def transmit(self, a, b, t, obstacles):
-        route = self.ribbon(a, b, obstacles)
+    def transmit(self, a, b, t, obstacles, route=None):
+        route = route or self.ribbon(a, b, obstacles)
         length = wall = water = 0.0
         for start, end in zip(route, route[1:]):
             length += dist(start, end)
@@ -300,7 +300,7 @@ class Terrain:
                     d
                     + (1 - 0.32 * self.tile(xx // N, yy // N)[1][0, yy % N, xx % N]) / S
                 )
-                if nd <= 5 and nd < best.get((xx, yy), 6):
+                if nd <= C.tide_reach and nd < best.get((xx, yy), 6):
                     best[xx, yy] = nd
                     heappush(q, (nd, xx, yy))
         return maps
@@ -327,7 +327,7 @@ class Terrain:
             if 0 < phase < 1:
                 h = sin(pi * phase) ** 2
                 layers[r.randrange(2)] += (
-                    r.uniform(0.95, 1.32) * h * np.maximum(0, 1 - d / (5 * h))
+                    r.uniform(0.95, 1.32) * h * np.maximum(0, 1 - d / (C.tide_reach * h))
                 )
         layers.flags.writeable = False
         return layers

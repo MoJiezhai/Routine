@@ -312,6 +312,7 @@ def validate_terrain(d):
         length_loss=1,
         wall_loss=2,
         tide_loss=1,
+        tide_reach=5,
         eff_gain=0.9,
         damage_rate=100,
         threshold=1,
@@ -319,6 +320,7 @@ def validate_terrain(d):
     )
     if (
         set(d) != set(limits) | {"version", "cross_abyss", "cross_wall", "net_loss"}
+        or not d["tide_reach"]
         or type(d["version"]) is not int
         or d["version"] != 2
         or type(d["net_loss"]) is not bool
@@ -340,7 +342,7 @@ def load(path=PATH):
     return (
         validate(d),
         hashlib.sha256(
-            json.dumps([d, FIELDS, TERRAIN, "ribbon-length-v1"], sort_keys=True, allow_nan=False).encode()
+            json.dumps([d, FIELDS, TERRAIN, "ordered-ribbon-v2"], sort_keys=True, allow_nan=False).encode()
         ).hexdigest(),
     )
 

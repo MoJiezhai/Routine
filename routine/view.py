@@ -3,9 +3,10 @@ from math import sin, cos, tau, dist, ceil
 from functools import lru_cache
 from .rendering import theme, shapes, PALETTE
 from .rendering.scene import capture
-from .rendering import tide, geography
+from .rendering import tide, geography, ordered as ribbon_view
 from .world import KINDS, ordered
 
+MODE_WEIGHTS=((.78,.8,.62,.55,.55,.8),(1,.42,.2,.22,0,.78),(.2,1,.18,.18,.72,1),(.3,.5,1,1,1,.6))
 V = pg.Vector2
 R = pg.Rect
 D = pg.draw
@@ -127,12 +128,25 @@ class View:
         old_clip = self.screen.get_clip()
         self.screen.set_clip(self.area)
         try:
+            self.display=self.prefs.display if w.pte else 0
+            self.weights=MODE_WEIGHTS[self.display] if w.pte else (1,)*6
+            self.ordered_hover=None
+            self.ordered_active=bool(w.pte and w.routes is not None)
             self.base_layers(w)
+            if self.ordered_active:ribbon_view.draw(self,w)
+            if w.pte and self.space_cell is not None and not self.selected and not self.tool:
+                rect=R(0,0,round(self.scale),round(self.scale))
+                rect.center=self.xy(self.space_cell)
+                D.rect(self.screen,(208,229,210),rect,1)
             self.entities(w)
             if w.read_auras:self.reading(w)
             self.feedback(w)
             self.preview(w)
-            if w.pte:geography.overlay(self,w)
+            if w.pte:
+                geography.overlay(self,w)
+                label=("综合","构筑","地形","场域")[self.display]
+                self.box(R(self.area.left+10,self.area.top+10,88,26),PAPER,6)
+                self.text("G  /  "+label,self.area.left+20,self.area.top+23,13,INK,True)
             if (
                 not self.tool
                 and not self.source
@@ -152,7 +166,7 @@ class View:
             w.center,
             w.radius,
             w.geometry.key if w.geometry else None,
-            id(w.field_state),w.pte,w.explored,getattr(self,'show_drift',True),w.time if w.pte else None,
+            id(w.field_state),w.pte,w.explored,self.display,w.time if w.pte else None,
             self.debug,
             tuple((n.id, n.pos, n.radius) for n in w.nodes.values()),
             w.edges,
@@ -168,7 +182,7 @@ class View:
             try:
                 self.screen = layer
                 self.terrain(w)
-                self.network(w)
+                if not w.pte:self.network(w)
                 self.base_layer = layer
                 self.base_key = key
                 self.base_field = w.field_state
@@ -316,6 +330,7 @@ class View:
                 self.flow_info.append((i, j, m, fake))
 
     def hovered_flow(self):
+        if getattr(self,"ordered_active",False):return self.ordered_hover
         mouse = V(self.mouse)
         best = None
         nearest = float("inf")
@@ -1069,6 +1084,9 @@ class View:
             from .archive import inspector
 
             inspector(self, n, x, y)
+        elif self.space_cell is not None and not self.tool:
+            from .space import panel
+            panel(self,x,y)
         else:
             self.text("如何开始", x, y + 20, 17, INK, True)
             for i, line in enumerate(
@@ -1300,7 +1318,7 @@ class View:
         x = self.W * 0.095
         y = self.H * 0.49
         self.logo(x + 23, y - 210, 25)
-        self.text("日 常 防 线     /     DEMO   0.5-R2", x + 64, y - 210, 16, TEAL, True)
+        self.text("日 常 防 线     /     DEMO   0.5.3", x + 64, y - 210, 16, TEAL, True)
         self.text("ROUTINE", x - 5, y - 117, 78, INK, True)
         self.text("把日常连成循环，抵御来袭的情绪。", x, y - 34, 20, MUTED)
         self.button("chapters", (x, y + 8, 318, 53), "章节模式", True, 18)

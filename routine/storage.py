@@ -213,6 +213,8 @@ def restore(payload, cfg):
         and bool(w.offer) == (w.phase == "reward")
     )
     if w.pte:
+        from .ribbons import layout
+        w.routes=layout(w)
         for hub in w.hubs:
             prev = hub
             for i in hub.chain:
@@ -222,7 +224,7 @@ def restore(payload, cfg):
             if hub.chain and hub.kind == "daily":
                 w.edge_values[prev.id, hub.id] = (
                     prev.out,
-                    prev.out * w.pte.transmit(prev.pos, hub.pos, w.time, tuple(n.pos for n in w.nodes.values())),
+                    prev.out * w.pte.transmit(prev.pos, hub.pos,w.time,(),w.routes[prev.id,hub.id]),
                 )
     return w
 
@@ -313,7 +315,7 @@ class Store:
 
     def slot(self, i):
         check(type(i) == int and i in (1, 2, 3))
-        return self.root / f"v05r2-slot-{i}.json"
+        return self.root / f"v052-slot-{i}.json"
 
     def save(self, i, w, run):
         path = self.slot(i)

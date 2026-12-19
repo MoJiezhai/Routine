@@ -39,7 +39,7 @@ def run(out):
         explored=frozenset((x, y) for x in range(-13, 19) for y in range(-9, 13))
     )
     for t in (0, 14, 28, 42):
-        app.show_drift = t != 14
+        app.prefs.display = t // 14
         app.board(scene._replace(time=t))
         pg.image.save(app.screen.subsurface(app.area), str(out / f"atlas-{t}.png"))
     assert digest(w) == before
@@ -67,7 +67,7 @@ def run(out):
 
 
 if __name__ == "__main__":
-    out = Path("reports/v05")
+    out = Path("reports/v051")
     out.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory() as tmp:
         os.environ.update(

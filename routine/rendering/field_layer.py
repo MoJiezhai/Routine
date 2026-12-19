@@ -77,7 +77,7 @@ def draw(view, state):
     x += i * step
     y += j * step
     # SDL smoothscale maps the first and last samples to the image edges.
-    tile = pg.image.frombuffer(wash(values).tobytes(), (w, h), "RGBA")
+    tile = pg.image.frombuffer((wash(values)*getattr(view,"weights",(1,)*6)[2]).astype("u1").tobytes(), (w, h), "RGBA")
     size = round((w - 1) * step), round((h - 1) * step)
     view.screen.blit(
         pg.transform.smoothscale(tile, size),
@@ -93,5 +93,6 @@ def draw(view, state):
             step,
             PAIRS.get(name, PAIRS["activation"]),
         )
+    lines.set_alpha(round(255*getattr(view,"weights",(1,)*6)[3]))
     view.screen.blit(lines, rect)
 

@@ -32,34 +32,79 @@ def material(pte, i, j):
                 False,
                 [p, (x + 1, 253 - y), (x + 3, 254 - y)],
             )
-    # Sample the neighboring cells at the tile boundary for consistent side lighting.
+    return layer
+
+
+@lru_cache(96)
+def geometry(pte, i, j):
+    import contourpy
+
     halo = np.block(
         [[pte.tile(i + u, j + v)[0] for u in (-1, 0, 1)] for v in (-1, 0, 1)]
-    )[62:130, 62:130]
-    rgba = np.zeros((64, 64, 4))
-    for k, colors in [
-        (1, [(11, 17, 21), (36, 49, 55), (70, 86, 92)]),
-        (2, [(152, 165, 158), (124, 142, 137), (97, 117, 114)]),
-    ]:
-        rgba[mask == k] = (*colors[0], 255)
-        for d in (2, 1):
-            rim = np.logical_or.reduce(
-                [
-                    np.roll(halo, s * d, axis)[2:-2, 2:-2] != k
-                    for s in (-1, 1)
-                    for axis in (0, 1)
-                ]
+    )[60:132, 60:132]
+    groups = []
+    for k in (1, 2):
+        z = (halo == k).astype(float)
+        if k == 1:
+            # Mild symmetric filter within the halo, retaining the central vote.
+            z = 0.64 * z + 0.09 * sum(
+                np.roll(z, d, axis) for axis in (0, 1) for d in (-1, 1)
             )
-            rgba[(mask == k) & rim] = (*colors[3 - d], 255)
-        if k == 2:
-            rgba[(mask == 2) & (halo[3:-1, 2:-2] != 2)] = (172, 185, 175, 255)
-    return layer, image(rgba)
+        rings = []
+        for path in contourpy.contour_generator(z=np.pad(z, 1)).lines(0.5):
+            pts = (path[:-1] - 4.5) / 64
+            if k == 1:
+                pts = 0.6 * pts + 0.2 * (np.roll(pts, 1, 0) + np.roll(pts, -1, 0))
+            area = abs(
+                np.sum(
+                    pts[:, 0] * np.roll(pts[:, 1], 1)
+                    - pts[:, 1] * np.roll(pts[:, 0], 1)
+                )
+            )
+            rings.append((area, pts))
+        groups.append([pts for _, pts in sorted(rings, key=lambda x: -x[0])])
+    return groups
 
 
-@lru_cache(32)
+@lru_cache(24)
 def scaled(pte, i, j, size):
-    a, b = material(pte, i, j)
-    return pg.transform.smoothscale(a, size), pg.transform.smoothscale(b, size)
+    factor = 2 if max(size) <= 900 else 1
+    w, h = (n * factor for n in size)
+    result = pg.Surface((w, h), pg.SRCALPHA)
+    for rings, colors in zip(
+        geometry(pte, i, j),
+        (
+            ((11, 17, 21), (32, 45, 50), (53, 70, 76), (99, 117, 119)),
+            ((145, 162, 155), (122, 142, 137), (91, 110, 109), (173, 185, 179)),
+        ),
+    ):
+        if not rings:
+            continue
+        layer = pg.Surface((w, h), pg.SRCALPHA)
+        outlines = []
+        for pts in rings:
+            path = np.rint(pts * [w, -h] + [0, h]).astype(int).tolist()
+            outlines.append(path)
+            # contourpy puts higher values to the left.
+            outer = (
+                np.sum(
+                    pts[:, 0] * np.roll(pts[:, 1], -1)
+                    - pts[:, 1] * np.roll(pts[:, 0], -1)
+                )
+                > 0
+            )
+            pg.draw.polygon(layer, colors[0] if outer else (0, 0, 0, 0), path)
+        alpha = pg.surfarray.array_alpha(layer)
+        for width, col in zip((0.26, 0.13, 0.046), colors[1:]):
+            for path in outlines:
+                pg.draw.lines(layer, col, True, path, max(1, round(width * w / 8)))
+        pixels = pg.surfarray.pixels_alpha(layer)
+        pixels[:] = alpha
+        del pixels
+        result.blit(layer, (0, 0))
+    return pg.transform.smoothscale(
+        material(pte, i, j), size
+    ), pg.transform.smoothscale(result, size)
 
 
 def tiles(view, w):
@@ -76,7 +121,10 @@ def tiles(view, w):
 def draw(view, w, hard):
     for i, j, rect in tiles(view, w):
         surf = view.screen
-        surf.blit(scaled(w.pte, i, j, rect.size)[hard], rect)
+        tile = scaled(w.pte, i, j, rect.size)[hard]
+        if not hard and tile.get_alpha() != round(255 * view.weights[1]):
+            tile.set_alpha(round(255 * view.weights[1]))
+        surf.blit(tile, rect)
         if not hard:
             pos, neg = w.pte.water(i, j, w.time)
             if pos.any() or neg.any():
@@ -91,19 +139,23 @@ def draw(view, w, hard):
                         continue
                     # Warm broken ripples and cool diagonal streaks share world coordinates.
                     if depth is pos:
-                        phase = y + 1.4*np.sin(x*.32 + y*.08) - clock*1.4
-                        gaps = np.cos(x*.39 + y*.7) > -.55
+                        phase = y + 1.4 * np.sin(x * 0.32 + y * 0.08) - clock * 1.4
+                        gaps = np.cos(x * 0.39 + y * 0.7) > -0.55
                         ink = (255, 132, 178)
                     else:
-                        phase = y + .55*x + .6*np.sin(x*.19) + clock*.85
-                        gaps = np.sin(x*.28 - y*.15) > -.62
+                        phase = y + 0.55 * x + 0.6 * np.sin(x * 0.19) + clock * 0.85
+                        gaps = np.sin(x * 0.28 - y * 0.15) > -0.62
                         ink = (79, 255, 232)
-                    crest = np.maximum(0, np.cos(phase*1.32))**3 * gaps
+                    crest = np.maximum(0, np.cos(phase * 1.32)) ** 3 * gaps
                     rgba = np.empty((64, 64, 4))
-                    rgba[:, :, :3] = color + crest[:,:,None]*(np.array(ink)-color)
-                    rgba[:, :, 3] = np.minimum(1, depth*1.6)**.7 * (70 + 130*crest)
+                    rgba[:, :, :3] = color + crest[:, :, None] * (np.array(ink) - color)
+                    rgba[:, :, 3] = (
+                        np.minimum(1, depth * 1.6) ** 0.7
+                        * (70 + 130 * crest)
+                        * view.weights[5]
+                    )
                     surf.blit(pg.transform.smoothscale(image(rgba), rect.size), rect)
-        elif getattr(view, "show_drift", True):
+        elif view.weights[4]:
             mask, env = w.pte.tile(i, j)
             for y in range(3, 64, 6):
                 for x in range(3, 64, 6):
@@ -113,8 +165,9 @@ def draw(view, w, hard):
                     p = view.xy((i * 8 + x / 8, j * 8 + y / 8))
                     d = pg.Vector2(u, -v) * view.scale * 4
                     p += d * (0 if view.low else 0.5 * sin(w.time + x + y))
-                    pg.draw.aaline(surf, (82, 108, 108), p, p + d)
-                    pg.draw.circle(surf, (108, 135, 133), p + d, 1)
+                    ink = pg.Color(39, 47, 49).lerp((94, 127, 126), view.weights[4])
+                    pg.draw.aaline(surf, ink, p, p + d)
+                    pg.draw.circle(surf, ink, p + d, 1)
 
 
 def overlay(view, w):

@@ -12,7 +12,7 @@ def persistent(w):
     return {
         k: v
         for k, v in vars(w).items()
-        if k not in ("stream", "events", "rng", "c", "geometry","pte","edge_values")
+        if k not in ("stream", "events", "rng", "c", "geometry","pte","edge_values","routes")
     }
 
 

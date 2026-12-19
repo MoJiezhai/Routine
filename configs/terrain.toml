@@ -1,4 +1,5 @@
 version = 2
+tide_reach = 4.6
 length_loss = 0.008
 wall_loss = 0.22
 tide_loss = 0.06

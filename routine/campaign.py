@@ -265,6 +265,8 @@ def efficiency_factor(w, n, shower_count):
 def refresh(w):
     from .terrain import C
 
+    from .ribbons import layout
+    w.routes=layout(w) if w.pte else {}
     w.edge_values = {}
     obstacles = tuple(n.pos for n in w.nodes.values()) if w.pte else ()
     """Rebuild only transient outputs. Never draw random numbers or commit."""
@@ -301,7 +303,7 @@ def refresh(w):
             d = w.data[i]
             s = w.spec(k)
             if w.pte:
-                eta = w.pte.transmit(prev.pos, n.pos, w.time, obstacles)
+                eta = w.pte.transmit(prev.pos, n.pos, w.time, obstacles,w.routes[prev.id,i])
                 w.edge_values[prev.id, i] = (m, m * eta)
                 m *= eta
                 real *= eta
@@ -421,7 +423,7 @@ def refresh(w):
                 )
                 w.food += n.eff * eat_factor(w, n, "vit_factor")
         if w.pte and h.chain and h.kind == "daily":
-            eta = w.pte.transmit(prev.pos, h.pos, w.time, obstacles)
+            eta = w.pte.transmit(prev.pos, h.pos, w.time, obstacles,w.routes[prev.id,h.id])
             w.edge_values[prev.id, h.id] = (m, m * eta)
             w.ledger[prev.id]["return_real"] = real * eta
         h.out = m

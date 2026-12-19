@@ -40,6 +40,7 @@ class Scene(NamedTuple):
     explored: frozenset = frozenset()
     edge_values: object = None
     read_auras:tuple=()
+    routes:object=None
 
 
 def capture(w):
@@ -129,4 +130,5 @@ def capture(w):
         frozenset(getattr(w, "explored", ())),
         MappingProxyType(dict(getattr(w, "edge_values", {}))),
         tuple(auras),
+        getattr(w,"routes",None),
     )

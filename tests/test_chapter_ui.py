@@ -41,6 +41,8 @@ def test_hub_equipment(tmp_path, monkeypatch, mode, seed):
 
 
 def test_chapter_buttons(tmp_path, monkeypatch):
+    # A fixed build order and victory deadline require a reproducible encounter sequence.
+    monkeypatch.setattr("routine.app.secrets.randbelow", lambda limit: 123 % limit)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     app = App(hidden=True)
     app.frame(0)

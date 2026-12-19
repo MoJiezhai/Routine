@@ -94,7 +94,16 @@ def dispatch(a, k):
             a.page = ""
             a.buttons = []
             return True
+    from . import codex
+    if k.startswith("entry/"):
+        codex.jump(a,k.split("/",1)[1])
+        return True
+    if k=="codex-back" and a.page=="catalog" and a.history_codex:
+        a.tab,a.card,a.offset,a.body_offset=a.history_codex.pop()
+        a.buttons=[]
+        return True
     if k == "catalog":
+        codex.reset(a)
         sync(a)
     if k in (
         "chapters",
@@ -152,10 +161,12 @@ def dispatch(a, k):
         else:
             a.notice = a.note
     elif k.startswith("tab/"):
+        codex.reset(a)
         a.tab = int(k[-1])
         a.card = None
         a.offset = 0
     elif k.startswith("card/"):
+        a.body_offset=0
         a.card = int(k.split("/")[1])
     elif k.startswith("slot/"):
         a.slot = int(k[-1])
